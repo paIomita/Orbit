@@ -210,7 +210,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 
-local WIDTH, HEIGHT = 720, 432
+local WIDTH, HEIGHT = 720, 520
 local BASE = config.Background or Color3.fromRGB(5, 5, 6)
 local DISTANCE = 8
 local player = Players.LocalPlayer
@@ -218,7 +218,7 @@ local env = getgenv and getgenv() or _G
 local ID = "UI_" .. (config.Title or "UI")
 if env[ID] then pcall(env[ID]) end
 local scriptStart = os.clock()
-local QUALITY = 3
+local QUALITY = 8 -- lower this if text looks soft or the game lags
 local function asset(value)
 	return type(value) == "number" and "rbxassetid://" .. value or value
 end
@@ -323,7 +323,7 @@ local function updateShimmer()
 	end
 end
 
-box(root, 14, 388, 132, 2, WHITE, 0.93)
+box(root, 14, 476, 132, 2, WHITE, 0.93)
 local setFooter, makeSwapper
 do
 	local TextService = game:GetService("TextService")
@@ -373,7 +373,7 @@ do
 		end
 	end
 	end
-	local footer = makeSwapper(root, 4, 400, 152, 14, GREY, 22)
+	local footer = makeSwapper(root, 4, 488, 152, 14, GREY, 22)
 	function setFooter(value) footer("", value) end
 	setFooter(config.Footer or "")
 end
@@ -385,7 +385,7 @@ local lastPoint = Vector2.zero
 local toggleKey, keyHeld, capturing = config.ToggleKey or Enum.KeyCode.LeftControl, false, false
 local registry = {}
 local current
-local side = make("ScrollingFrame", { Position = UDim2.fromOffset(0, 62), Size = UDim2.fromOffset(160, 322),
+local side = make("ScrollingFrame", { Position = UDim2.fromOffset(0, 62), Size = UDim2.fromOffset(160, 410),
 	CanvasSize = UDim2.new(), ScrollBarThickness = 0, ScrollingDirection = Enum.ScrollingDirection.Y }, root)
 local highlight = box(side, 14, 0, 132, 30, WHITE, 0.91, 8)
 local fading
@@ -514,7 +514,7 @@ local function toggleGroup(group)
 	relayout()
 	if opening then
 		local bottom = spots[group].y + 30 + #GROUPS[group] * 29
-		local offset = math.clamp(side.CanvasPosition.Y / QUALITY, math.max(0, bottom - 322), spots[group].y)
+		local offset = math.clamp(side.CanvasPosition.Y / QUALITY, math.max(0, bottom - 410), spots[group].y)
 		tween(side, { CanvasPosition = Vector2.new(0, offset * QUALITY) }, 0.3)
 	end
 end
@@ -697,7 +697,7 @@ local function watchScroll(scroll, viewHeight, update)
 end
 
 local function scrollPage(page, canvasHeight, noFade)
-	local scroll = make("ScrollingFrame", { Size = UDim2.fromOffset(547, 372), CanvasSize = UDim2.fromOffset(0, canvasHeight),
+	local scroll = make("ScrollingFrame", { Size = UDim2.fromOffset(547, 460), CanvasSize = UDim2.fromOffset(0, canvasHeight),
 		ScrollBarThickness = 3, ScrollBarImageColor3 = WHITE, ScrollBarImageTransparency = 0.6,
 		ScrollingDirection = Enum.ScrollingDirection.Y }, page)
 	if noFade then return scroll end
@@ -706,11 +706,11 @@ local function scrollPage(page, canvasHeight, noFade)
 		frame.ZIndex = 6
 		return make("UIGradient", { Rotation = rotation, Transparency = NumberSequence.new(1) }, frame)
 	end
-	local top, bottom = edge(0, 90), edge(332, 270)
+	local top, bottom = edge(0, 90), edge(420, 270)
 	local function shade(gradient, amount)
 		gradient.Transparency = NumberSequence.new(1 - amount, 1)
 	end
-	watchScroll(scroll, 372, function(_, above, below)
+	watchScroll(scroll, 460, function(_, above, below)
 		shade(top, above)
 		shade(bottom, below)
 	end)
@@ -851,25 +851,25 @@ end
 
 local searchIndex = {}
 local function makeTab(name)
-	local scroll = scrollPage(pages[name], 372, true)
+	local scroll = scrollPage(pages[name], 460, true)
 	local items = {}
 	local function reflow()
-		local y, column = 12, 0
+		local left, right = 12, 12
 		for _, item in ipairs(items) do
-			if column == 1 and not item.half then y, column = y + items.pending, 0 end
-			local x = column == 1 and 284 or 30
-			tween(item.frame, { Position = UDim2.fromOffset(x, y) }, 0.35)
-			if not item.half then
-				y += item.height + 10
-			elseif column == 0 then
-				column, item.last = 1, item.height + 10
-				items.pending = item.last
+			local x, y = 30, math.max(left, right)
+			if item.half then
+				if left <= right then
+					y, left = left, left + item.height + 10
+				else
+					x, y, right = 284, right, right + item.height + 10
+				end
 			else
-				column, y = 0, y + item.height + 10
+				left = y + item.height + 10
+				right = left
 			end
+			tween(item.frame, { Position = UDim2.fromOffset(x, y) }, 0.35)
 		end
-		if column == 1 then y += items.pending end
-		tween(scroll, { CanvasSize = UDim2.fromOffset(0, y + 8) }, 0.35)
+		tween(scroll, { CanvasSize = UDim2.fromOffset(0, math.max(left, right) + 8) }, 0.35)
 	end
 	local function add(height, half)
 		local item = { frame = box(scroll, 30, 12, half and 245 or 499, height, WHITE, 1), height = height, half = half,
@@ -953,6 +953,197 @@ local function makeTab(name)
 	function Tab:CreateSubTab(sub)
 		addTab(sub, name)
 		return makeTab(sub)
+	end
+	-- each Atlas folder becomes its own card, with rows stacked inside it
+	function Tab:CreateGroup(title)
+		local card, item = add(34, true)
+		item.card = true
+		card.BackgroundTransparency = 0.97
+		make("UICorner", { CornerRadius = UDim.new(0, 10) }, card)
+		make("UIStroke", { Color = WHITE, Transparency = 0.9, Thickness = 1 }, card)
+		text(card, title, 10, 4, 225, 22, 14, WHITE, Enum.Font.BuilderSansBold)
+		box(card, 8, 28, 229, 1, WHITE, 0.92)
+		mark(title, card, nil, nil, "section")
+		local rows = {}
+		local function stack()
+			local y = 34
+			for _, row in ipairs(rows) do
+				row.frame.Position = UDim2.fromOffset(8, y)
+				row.frame.Size = UDim2.fromOffset(229, row.height)
+				y += row.height + 4
+			end
+			item.height = y + 4
+			tween(card, { Size = UDim2.fromOffset(245, item.height) }, 0.25)
+			reflow()
+		end
+		local function row(height, label)
+			local entry = { frame = box(card, 8, 34, 229, height, WHITE, 1), height = height }
+			table.insert(rows, entry)
+			if label then mark(label, entry.frame) end
+			stack()
+			return entry.frame, entry
+		end
+		local function flat(parent, str, x, y, w, h)
+			local b = button(parent, str, x, y, w, h)
+			b.BackgroundTransparency, b.TextColor3, b.TextSize = 0.94, WHITE, 12
+			b.MouseEnter:Connect(function() tween(b, { BackgroundTransparency = 0.88 }) end)
+			b.MouseLeave:Connect(function() tween(b, { BackgroundTransparency = 0.94 }) end)
+			return b
+		end
+
+		local Group = {}
+		function Group:CreateLabel(value)
+			local label = text(row(20), value, 2, 0, 225, 20, 12, GREY)
+			return { Set = function(v) label.Text = v end }
+		end
+		function Group:CreateButton(o)
+			local b = flat(row(26, o.Name), o.Name, 0, 0, 229, 26)
+			addRipple(b)
+			b.Activated:Connect(function() run(o.Callback) end)
+		end
+		function Group:CreateSwitch(o)
+			local b = flat(row(26, o.Name), "", 0, 0, 229, 26)
+			local label = text(b, o.Name, 8, 0, 182, 26, 12)
+			label.TextTruncate = Enum.TextTruncate.AtEnd
+			local track = box(b, 195, 6, 28, 14, WHITE, 0.85, 7)
+			local knob = box(track, 2, 2, 10, 10, WHITE, 0, 5)
+			local on = false
+			local function set(v, quiet)
+				on = v
+				tween(track, { BackgroundTransparency = on and 0.05 or 0.85 })
+				tween(knob, { Position = UDim2.fromOffset(on and 16 or 2, 2), BackgroundColor3 = on and BASE or WHITE })
+				if not quiet then
+					run(o.Callback, on)
+					note(o.Name .. (on and " enabled" or " disabled"))
+				end
+			end
+			b.Activated:Connect(function() set(not on) end)
+			return { Set = set }
+		end
+		function Group:CreateSlider(o)
+			local frame = row(32, o.Name)
+			text(frame, o.Name, 2, 0, 180, 16, 12)
+			local label = text(frame, "", 147, 0, 80, 16, 12, GREY, nil, Enum.TextXAlignment.Right)
+			local hit = button(frame, "", 0, 16, 229, 16)
+			local rail = box(hit, 2, 6, 225, 4, WHITE, 0.85, 2)
+			local fill = box(rail, 0, 0, 0, 4, WHITE, 0, 2)
+			local value
+			local function set(v, quiet)
+				v = math.clamp(math.floor(v + 0.5), o.Min, o.Max)
+				if v == value then return end
+				value, label.Text = v, tostring(v)
+				fill.Size = UDim2.fromOffset(225 * (v - o.Min) / math.max(1, o.Max - o.Min), 4)
+				if not quiet then run(o.Callback, v) end
+			end
+			set(o.Default or o.Min, true)
+			hit.MouseButton1Down:Connect(function()
+				dragging = function()
+					set(o.Min + (o.Max - o.Min) * math.clamp((lastPoint.X - rail.AbsolutePosition.X / QUALITY) / 225, 0, 1))
+				end
+			end)
+			return { Set = set }
+		end
+		function Group:CreateTextbox(o)
+			local frame = box(row(26, o.Name), 0, 0, 229, 26, WHITE, 0.94, 6)
+			local field = make("TextBox", { Position = UDim2.fromOffset(8, 0), Size = UDim2.fromOffset(213, 26), Text = "",
+				PlaceholderText = o.Name, PlaceholderColor3 = GREY, TextColor3 = WHITE, TextSize = 12,
+				Font = Enum.Font.BuilderSans, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false,
+				ClipsDescendants = true, BackgroundTransparency = 1 }, frame)
+			field.FocusLost:Connect(function() run(o.Callback, field.Text) end)
+			return {
+				Set = function(v) field.Text = v end,
+				IsFocused = function() return field:IsFocused() end,
+			}
+		end
+		-- a real dropdown, single or multi select, with fading scroll edges
+		function Group:CreateDropdown(o)
+			local frame, entry = row(28, o.Name)
+			local header = flat(frame, "", 0, 0, 229, 28)
+			local caption = text(header, o.Name, 8, 0, 198, 28, 12)
+			caption.TextTruncate = Enum.TextTruncate.AtEnd
+			local arrow = chevron(header, 209, 8, 12, GREY)
+			local holder = make("CanvasGroup", { Position = UDim2.fromOffset(0, 32), Size = UDim2.fromOffset(229, 0),
+				BackgroundTransparency = 1, Visible = false }, frame)
+			local fade = make("UIGradient", { Rotation = 90 }, holder)
+			local list = make("ScrollingFrame", { Size = UDim2.fromOffset(229, 0), ScrollBarThickness = 2,
+				ScrollingDirection = Enum.ScrollingDirection.Y, BackgroundTransparency = 1 }, holder)
+			local options, selected, opened, lines, height = {}, {}, false, {}, 0
+			local function paint()
+				local count, only = 0, nil
+				for _, option in ipairs(options) do
+					local on
+					if o.Multi then on = selected[option] == true else on = selected == option end
+					if on then count += 1; only = option end
+					if lines[option] then
+						lines[option].TextColor3 = on and WHITE or GREY
+						lines[option].Text = (on and "●  " or "○  ") .. option
+					end
+				end
+				if o.Multi then
+					caption.Text = o.Name .. "  " .. count .. "/" .. #options
+				else
+					caption.Text = o.Name .. ": " .. (only or "none")
+				end
+			end
+			local function size()
+				height = math.min(144, #options * 24)
+				list.Size = UDim2.fromOffset(229, height)
+				holder.Size = UDim2.fromOffset(229, height)
+				holder.Visible = opened
+				entry.height = opened and 32 + height or 28
+				stack()
+			end
+			local function shade()
+				local offset = list.CanvasPosition.Y / QUALITY
+				local range = #options * 24 - height
+				fade.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, math.clamp(offset / 20, 0, 1)),
+					NumberSequenceKeypoint.new(0.25, 0), NumberSequenceKeypoint.new(0.75, 0),
+					NumberSequenceKeypoint.new(1, math.clamp((range - offset) / 20, 0, 1)) })
+			end
+			list:GetPropertyChangedSignal("CanvasPosition"):Connect(shade)
+			local api = {}
+			function api.SetOptions(new)
+				options, lines = new, {}
+				for _, child in ipairs(list:GetChildren()) do child:Destroy() end
+				for i, option in ipairs(options) do
+					local line = button(list, "", 0, (i - 1) * 24, 225, 22)
+					line.TextSize, line.TextXAlignment = 12, Enum.TextXAlignment.Left
+					make("UIPadding", { PaddingLeft = UDim.new(0, 8) }, line)
+					lines[option] = line
+					line.Activated:Connect(function()
+						if o.Multi then
+							selected[option] = not selected[option] or nil
+							paint()
+							run(o.Callback, selected)
+						else
+							selected, opened = option, false
+							paint()
+							size()
+							tween(arrow, { Rotation = 0 })
+							run(o.Callback, option)
+						end
+					end)
+				end
+				list.CanvasSize = UDim2.fromOffset(0, #options * 24)
+				paint()
+				size()
+				shade()
+			end
+			function api.Set(value)
+				selected = o.Multi and table.clone(value or {}) or value
+				paint()
+			end
+			header.Activated:Connect(function()
+				opened = not opened
+				tween(arrow, { Rotation = opened and 90 or 0 })
+				size()
+				shade()
+			end)
+			selected = o.Multi and {} or nil
+			api.SetOptions(o.Options or {})
+			return api
+		end
+		return Group
 	end
 	function Tab:CreateSection(title)
 		local frame = add(20)
@@ -1271,7 +1462,7 @@ do
 			local target, scroll = entry.target, entry.scroll
 			if current ~= name or not target.Parent then return end
 			local y = (target.AbsolutePosition.Y - scroll.AbsolutePosition.Y + scroll.CanvasPosition.Y) / QUALITY
-			local lowest = math.max(0, scroll.CanvasSize.Y.Offset - 372)
+			local lowest = math.max(0, scroll.CanvasSize.Y.Offset - 460)
 			tween(scroll, { CanvasPosition = Vector2.new(0, math.clamp(y - 40, 0, lowest) * QUALITY) }, 0.35)
 		end)
 	end
@@ -1518,11 +1709,11 @@ RunService:BindToRenderStep("GridPanel", Enum.RenderPriority.Camera.Value + 1, f
 	local camera = workspace.CurrentCamera
 	local screen = camera.ViewportSize
 	local viewHeight = 2 * DISTANCE * math.tan(math.rad(camera.FieldOfView) / 2)
-	local width = math.min(viewHeight * screen.X / screen.Y * 0.6, viewHeight * 0.65 * WIDTH / HEIGHT)
+	local width = math.min(viewHeight * screen.X / screen.Y * 0.48, viewHeight * 0.62 * WIDTH / HEIGHT)
 	local size = Vector3.new(width, width * HEIGHT / WIDTH, 0.05)
 
 	local onScreen = width / (viewHeight * screen.X / screen.Y) * screen.X
-	local wanted = math.clamp(math.floor(onScreen * 1.15 / WIDTH * 20 + 0.5) / 20, 1, 2)
+	local wanted = QUALITY
 	if wanted ~= QUALITY then
 		QUALITY = wanted
 		rootScale.Scale = wanted
