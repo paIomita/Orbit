@@ -218,7 +218,7 @@ local env = getgenv and getgenv() or _G
 local ID = "UI_" .. (config.Title or "UI")
 if env[ID] then pcall(env[ID]) end
 local scriptStart = os.clock()
-local QUALITY = 8 -- lower this if text looks soft or the game lags
+local QUALITY = 32 -- lower this if text looks soft or the game lags
 local function asset(value)
 	return type(value) == "number" and "rbxassetid://" .. value or value
 end
