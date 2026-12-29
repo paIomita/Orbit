@@ -23,7 +23,7 @@ local function createIncognito(settings, player, ID)
 		icon.Name = "IncognitoIcon"
 		local parts = {}
 		local function dot(x, y, size)
-		    local scale = 0.5
+		    local scale = 0.7
 		    x = 0.5 + (x - 0.5) * scale
 		    y = 0.5 + (y - 0.5) * scale
 		    size = size * scale
