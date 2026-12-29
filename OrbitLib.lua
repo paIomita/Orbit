@@ -16,7 +16,7 @@ local env = getgenv and getgenv() or _G
 local ID = "UI_" .. (config.Title or "UI")
 if env[ID] then pcall(env[ID]) end
 local scriptStart = os.clock()
-local QUALITY = 8
+local QUALITY = 3
 local function asset(value)
 	return type(value) == "number" and "rbxassetid://" .. value or value
 end
