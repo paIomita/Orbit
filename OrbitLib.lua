@@ -833,10 +833,11 @@ local function addRipple(b)
 		grow:Play()
 	end)
 end
-local keyButtons = {}
+local keyButtons, keyListeners = {}, {}
 local function setKey(key)
 	toggleKey = key
 	for _, b in ipairs(keyButtons) do b.Text = key.Name end
+	for _, fn in ipairs(keyListeners) do pcall(fn, key.Name) end
 end
 local capture = UIS.InputBegan:Connect(function(input)
 	if not capturing or input.UserInputType ~= Enum.UserInputType.Keyboard then return end
@@ -868,20 +869,25 @@ local function makeTab(name)
 	local function reflow()
 		local left, right = 12, 12
 		for _, item in ipairs(items) do
-			local x, y = 30, math.max(left, right)
+			if item.visible == false then continue end
+			local x, y
 			if item.half then
-				if left <= right then
-					y, left = left, left + item.height + 10
+				item.column = item.column or (if left <= right then 1 else 2)
+				if item.column == 1 then
+					x, y = 30, left
+					left += item.height + 10
 				else
-					x, y, right = COL2X, right, right + item.height + 10
+					x, y = COL2X, right
+					right += item.height + 10
 				end
 			else
+				x, y = 30, math.max(left, right)
 				left = y + item.height + 10
 				right = left
 			end
-			tween(item.frame, { Position = UDim2.fromOffset(x, y) }, 0.35)
+			item.frame.Position = UDim2.fromOffset(x, y)
 		end
-		tween(scroll, { CanvasSize = UDim2.fromOffset(0, math.max(left, right) + 8) }, 0.35)
+		scroll.CanvasSize = UDim2.fromOffset(0, math.max(left, right) + 10)
 	end
 	local function add(height, half)
 		local item = { frame = box(scroll, 30, 12, half and HALFW or FULLW, height, WHITE, 1), height = height, half = half,
@@ -970,6 +976,7 @@ local function makeTab(name)
 	function Tab:CreateGroup(title, full)
 		local card, item = add(34, not full)
 		item.card = true
+		item.label = title
 		local inner = full and FULLW or HALFW
 		local cardW = inner + 16
 		card.BackgroundTransparency = 0.97
@@ -982,18 +989,25 @@ local function makeTab(name)
 		local function stack()
 			local y = 34
 			for _, row in ipairs(rows) do
-				row.frame.Position = UDim2.fromOffset(8, y)
-				row.frame.Size = UDim2.fromOffset(inner, row.height)
-				y += row.height + 4
+				if row.visible ~= false then
+					row.frame.Position = UDim2.fromOffset(8, y)
+					row.frame.Size = UDim2.fromOffset(inner, row.height)
+					y += row.height + 4
+				end
 			end
 			item.height = y + 4
-			tween(card, { Size = UDim2.fromOffset(cardW, item.height) }, 0.25)
+			card.Size = UDim2.fromOffset(cardW, item.height)
 			reflow()
 		end
 		local function row(height, label)
-			local entry = { frame = box(card, 8, 34, inner, height, WHITE, 1), height = height }
+			local entry = { frame = box(card, 8, 34, inner, height, WHITE, 1), height = height, visible = true }
 			table.insert(rows, entry)
 			if label then mark(label, entry.frame) end
+			function entry.setVisible(v)
+				entry.visible = v == true
+				entry.frame.Visible = entry.visible
+				stack()
+			end
 			stack()
 			return entry.frame, entry
 		end
@@ -1007,16 +1021,35 @@ local function makeTab(name)
 
 		local Group = {}
 		function Group:CreateLabel(value)
-			local label = text(row(20), value, 2, 0, inner - 4, 20, 12, GREY)
-			return { Set = function(v) label.Text = v end }
+			local frame, entry = row(20)
+			local label = text(frame, value, 2, 0, inner - 4, 20, 12, GREY)
+			return {
+				Set = function(v) label.Text = v end,
+				Show = function(v) entry.setVisible(v) end,
+			}
 		end
 		function Group:CreateButton(o)
-			local b = flat(row(26, o.Name), o.Name, 0, 0, inner, 26)
+			local frame, entry = row(26, o.Name)
+			local b = flat(frame, o.Name, 0, 0, inner, 26)
 			addRipple(b)
 			b.Activated:Connect(function() run(o.Callback) end)
+			return { Show = function(v) entry.setVisible(v) end }
+		end
+		function Group:CreateKeybind()
+			local b = flat(row(26, "Toggle UI Key"), "", 0, 0, inner, 26)
+			local label = text(b, "Toggle UI Key: " .. toggleKey.Name, 8, 0, inner - 16, 26, 12)
+			label.TextTruncate = Enum.TextTruncate.AtEnd
+			table.insert(keyListeners, function(name)
+				label.Text = "Toggle UI Key: " .. name
+			end)
+			b.Activated:Connect(function()
+				capturing = true
+				label.Text = "Press a key..."
+			end)
 		end
 		function Group:CreateSwitch(o)
-			local b = flat(row(26, o.Name), "", 0, 0, inner, 26)
+			local frame, entry = row(26, o.Name)
+			local b = flat(frame, "", 0, 0, inner, 26)
 			local label = text(b, o.Name, 8, 0, inner - 47, 26, 12)
 			label.TextTruncate = Enum.TextTruncate.AtEnd
 			local track = box(b, inner - 34, 6, 28, 14, WHITE, 0.85, 7)
@@ -1032,10 +1065,13 @@ local function makeTab(name)
 				end
 			end
 			b.Activated:Connect(function() set(not on) end)
-			return { Set = set }
+			return {
+				Set = set,
+				Show = function(v) entry.setVisible(v) end,
+			}
 		end
 		function Group:CreateSlider(o)
-			local frame = row(32, o.Name)
+			local frame, entry = row(32, o.Name)
 			text(frame, o.Name, 2, 0, inner - 49, 16, 12)
 			local label = text(frame, "", inner - 82, 0, 80, 16, 12, GREY, nil, Enum.TextXAlignment.Right)
 			local hit = button(frame, "", 0, 16, inner, 16)
@@ -1055,10 +1091,13 @@ local function makeTab(name)
 					set(o.Min + (o.Max - o.Min) * math.clamp((lastPoint.X - rail.AbsolutePosition.X / QUALITY) / (inner - 4), 0, 1))
 				end
 			end)
-			return { Set = set }
+			return {
+				Set = set,
+				Show = function(v) entry.setVisible(v) end,
+			}
 		end
 		function Group:CreateTextbox(o)
-			local frame = box(row(26, o.Name), 0, 0, inner, 26, WHITE, 0.94, 6)
+			local frame, entry = row(26, o.Name)
 			local field = make("TextBox", { Position = UDim2.fromOffset(8, 0), Size = UDim2.fromOffset(inner - 16, 26), Text = "",
 				PlaceholderText = o.Name, PlaceholderColor3 = GREY, TextColor3 = WHITE, TextSize = 12,
 				Font = Enum.Font.BuilderSans, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false,
@@ -1067,9 +1106,10 @@ local function makeTab(name)
 			return {
 				Set = function(v) field.Text = v end,
 				IsFocused = function() return field:IsFocused() end,
+				Show = function(v) entry.setVisible(v) end,
 			}
 		end
-		-- a real dropdown, single or multi select, with fading scroll edges
+		-- a real dropdown, single or multi select, animated open with fading scroll edges
 		function Group:CreateDropdown(o)
 			local frame, entry = row(28, o.Name)
 			local header = flat(frame, "", 0, 0, inner, 28)
@@ -1077,7 +1117,7 @@ local function makeTab(name)
 			caption.TextTruncate = Enum.TextTruncate.AtEnd
 			local arrow = chevron(header, inner - 20, 8, 12, GREY)
 			local holder = make("CanvasGroup", { Position = UDim2.fromOffset(0, 32), Size = UDim2.fromOffset(inner, 0),
-				BackgroundTransparency = 1, Visible = false }, frame)
+				BackgroundTransparency = 1, Visible = false, ClipsDescendants = true }, frame)
 			local fade = make("UIGradient", { Rotation = 90 }, holder)
 			local list = make("ScrollingFrame", { Size = UDim2.fromOffset(inner, 0), ScrollBarThickness = 2,
 				ScrollingDirection = Enum.ScrollingDirection.Y, BackgroundTransparency = 1 }, holder)
@@ -1099,20 +1139,26 @@ local function makeTab(name)
 					caption.Text = o.Name .. ": " .. (only or "none")
 				end
 			end
-			local function size()
-				height = math.min(144, #options * 24)
-				list.Size = UDim2.fromOffset(inner, height)
-				holder.Size = UDim2.fromOffset(inner, height)
-				holder.Visible = opened
-				entry.height = opened and 32 + height or 28
-				stack()
-			end
 			local function shade()
 				local offset = list.CanvasPosition.Y / QUALITY
 				local range = #options * 24 - height
 				fade.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, math.clamp(offset / 20, 0, 1)),
 					NumberSequenceKeypoint.new(0.25, 0), NumberSequenceKeypoint.new(0.75, 0),
 					NumberSequenceKeypoint.new(1, math.clamp((range - offset) / 20, 0, 1)) })
+			end
+			local function size()
+				height = math.min(144, #options * 24)
+				list.Size = UDim2.fromOffset(inner, height)
+				holder.Visible = true
+				entry.height = opened and 32 + height or 28
+				stack()
+				tween(holder, { Size = UDim2.fromOffset(inner, opened and height or 0) }, 0.22)
+				if not opened then
+					task.delay(0.24, function()
+						if not opened then holder.Visible = false end
+					end)
+				end
+				shade()
 			end
 			list:GetPropertyChangedSignal("CanvasPosition"):Connect(shade)
 			local api = {}
@@ -1147,6 +1193,7 @@ local function makeTab(name)
 				selected = o.Multi and table.clone(value or {}) or value
 				paint()
 			end
+			api.Show = function(v) entry.setVisible(v) end
 			header.Activated:Connect(function()
 				opened = not opened
 				tween(arrow, { Rotation = opened and 90 or 0 })
@@ -1158,6 +1205,16 @@ local function makeTab(name)
 			return api
 		end
 		return Group
+	end
+	-- hides every card whose title does not match the filter text
+	function Tab:SetFilter(text)
+		text = (text or ""):lower()
+		for _, item in ipairs(items) do
+			local match = text == "" or (item.label ~= nil and item.label:lower():find(text, 1, true) ~= nil)
+			item.visible = match
+			item.frame.Visible = match
+		end
+		reflow()
 	end
 	function Tab:CreateSection(title)
 		local frame = add(20)
@@ -1257,6 +1314,11 @@ local function makeTab(name)
 			field.Size, view.CanvasSize = UDim2.fromOffset(FULLW - 4, tall), UDim2.fromOffset(0, tall)
 		end
 		field:GetPropertyChangedSignal("Text"):Connect(fit)
+		if o.Live then
+			field:GetPropertyChangedSignal("Text"):Connect(function()
+				run(o.Callback, field.Text)
+			end)
+		end
 		field.FocusLost:Connect(function() run(o.Callback, field.Text) end)
 		fit()
 		return {
