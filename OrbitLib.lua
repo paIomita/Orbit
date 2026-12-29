@@ -465,7 +465,6 @@ end
 
 -- profile and uptime pieces
 local center = Enum.TextXAlignment.Center
-local scriptTime, serverTime
 local function buildProfile(home)
 	local pfp = make("ImageLabel", { Position = UDim2.fromOffset(225, 14), Size = UDim2.fromOffset(110, 110),
 		Image = "rbxthumb://type=AvatarHeadShot&id=" .. player.UserId .. "&w=150&h=150",
@@ -475,15 +474,7 @@ local function buildProfile(home)
 	text(home, player.DisplayName, 0, 136, 559, 40, 34, WHITE, Enum.Font.BuilderSansBold, center)
 	text(home, "@" .. player.Name, 0, 176, 559, 22, 16, GREY, nil, center)
 end
-local function buildUptime(home)
-	local function timer(title, x)
-		text(home, title, x, 228, 230, 20, 15, GREY, nil, center)
-		local pill = box(home, x, 254, 230, 62, WHITE, 0.95, 31)
-		make("UIStroke", { Color = WHITE, Transparency = 0.9, Thickness = 1.5 }, pill)
-		return text(pill, "0h 00m 00s", 0, 0, 230, 62, 28, WHITE, nil, center)
-	end
-	scriptTime, serverTime = timer("Script uptime", 40), timer("Server uptime", 290)
-end
+local timers = {}
 local function format(seconds)
 	seconds = math.max(0, math.floor(seconds))
 	return string.format("%dh %02dm %02ds", seconds // 3600, seconds // 60 % 60, seconds % 60)
@@ -571,7 +562,37 @@ local function makeTab(name)
 
 	local Tab = {}
 	function Tab:CreateProfile() piece(buildProfile, 14, 184) end
-	function Tab:CreateUptime() piece(buildUptime, 228, 88) end
+	-- Source: function returning seconds. Countdown: seconds to count down from. Neither: counts up.
+	function Tab:CreateTimer(o)
+		local frame = add(88, true)
+		text(frame, o.Title or "Timer", 0, 0, 245, 20, 15, GREY, nil, center)
+		local pill = box(frame, 0, 26, 245, 62, WHITE, 0.95, 31)
+		make("UIStroke", { Color = WHITE, Transparency = 0.9, Thickness = 1.5 }, pill)
+		local label = text(pill, "", 0, 0, 245, 62, 28, WHITE, nil, center)
+		local elapsed, since, finished = 0, os.clock(), false
+		local function passed() return elapsed + (since and os.clock() - since or 0) end
+		table.insert(timers, function()
+			local value
+			if o.Source then
+				local ok, result = pcall(o.Source)
+				value = ok and type(result) == "number" and result or nil
+			elseif o.Countdown then
+				value = math.max(0, math.ceil(o.Countdown - passed()))
+				if value == 0 and not finished then
+					finished = true
+					run(o.OnFinish)
+				end
+			else
+				value = passed()
+			end
+			label.Text = value and (o.Format or format)(value) or "--"
+		end)
+		return {
+			Pause = function() elapsed, since = passed(), nil end,
+			Resume = function() since = since or os.clock() end,
+			Reset = function() elapsed, since, finished = 0, since and os.clock(), false end,
+		}
+	end
 	function Tab:CreateKeybind() piece(buildKeybind, 58, 42) end
 	function Tab:CreateConsole() piece(buildConsole, 58, 310) end
 	function Tab:CreateSubTab(sub)
@@ -890,12 +911,7 @@ RunService:BindToRenderStep("GridPanel", Enum.RenderPriority.Camera.Value + 1, f
 		applyFade(0)
 	end
 	if UIS:IsKeyDown(toggleKey) then keyPressed() else keyHeld = false end
-	-- uses the server script's start time if present, otherwise an estimate
-	local started = workspace:GetAttribute("ServerStarted")
-	if scriptTime then
-		scriptTime.Text = format(os.clock() - scriptStart)
-		serverTime.Text = format(started and workspace:GetServerTimeNow() - started or workspace.DistributedGameTime)
-	end
+	for _, update in ipairs(timers) do update() end
 	stepFade(dt)
 	if alpha ~= target then
 		alpha = target > alpha and math.min(1, alpha + dt / 0.35) or math.max(0, alpha - dt / 0.35)
