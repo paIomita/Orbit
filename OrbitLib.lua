@@ -211,7 +211,7 @@ local TweenService = game:GetService("TweenService")
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 
 local POPUP = config.Popup == true
-local WIDTH, HEIGHT = POPUP and 600 or 760, POPUP and 480 or 560
+local WIDTH, HEIGHT = POPUP and 561 or 720, POPUP and 430 or 520
 local CONTENTX = POPUP and 12 or 161
 local SCROLLW, SCROLLH = WIDTH - CONTENTX - 12, HEIGHT - 60
 local FULLW = SCROLLW - 48
@@ -732,12 +732,12 @@ end
 local center = Enum.TextXAlignment.Center
 local function buildProfile(home)
 	local avatar = "rbxthumb://type=AvatarHeadShot&id=" .. player.UserId .. "&w=150&h=150"
-	local pfp = make("ImageLabel", { Position = UDim2.fromOffset(math.floor((WIDTH - CONTENTX) / 2) - 55, 14), Size = UDim2.fromOffset(110, 110),
+	local pfp = make("ImageLabel", { Position = UDim2.fromOffset(225, 14), Size = UDim2.fromOffset(110, 110),
 		Image = avatar, BackgroundColor3 = WHITE, BackgroundTransparency = 0.94 }, home)
 	make("UICorner", { CornerRadius = UDim.new(1, 0) }, pfp)
 	make("UIStroke", { Color = WHITE, Transparency = 0.8, Thickness = 1.5 }, pfp)
-	local display = text(home, "", 0, 136, WIDTH - CONTENTX, 40, 34, WHITE, Enum.Font.BuilderSansBold, center)
-	local user = text(home, "", 0, 176, WIDTH - CONTENTX, 22, 16, GREY, nil, center)
+	local display = text(home, "", 0, 136, 559, 40, 34, WHITE, Enum.Font.BuilderSansBold, center)
+	local user = text(home, "", 0, 176, 559, 22, 16, GREY, nil, center)
 	local icon, parts = incognito.draw(pfp, 3)
 	local base, shine = Color3.fromRGB(175, 175, 182), Color3.new(1, 1, 1)
 	local shimmer = RunService.RenderStepped:Connect(function()
@@ -833,11 +833,10 @@ local function addRipple(b)
 		grow:Play()
 	end)
 end
-local keyButtons, keyListeners = {}, {}
+local keyButtons = {}
 local function setKey(key)
 	toggleKey = key
 	for _, b in ipairs(keyButtons) do b.Text = key.Name end
-	for _, fn in ipairs(keyListeners) do pcall(fn, key.Name) end
 end
 local capture = UIS.InputBegan:Connect(function(input)
 	if not capturing or input.UserInputType ~= Enum.UserInputType.Keyboard then return end
@@ -863,269 +862,26 @@ local function buildKeybind(page)
 end
 
 local searchIndex = {}
--- builds the carded-group factory shared by tabs and config panels
-local function makeGroupFactory(add, reflow, mark, sizes)
-	return function(title, full)
-		local card, item = add(34, not full)
-		item.card = true
-		item.label = title
-		local inner = full and sizes.full or sizes.half
-		local cardW = inner + 16
-		card.BackgroundTransparency = 0.97
-		make("UICorner", { CornerRadius = UDim.new(0, 10) }, card)
-		make("UIStroke", { Color = WHITE, Transparency = 0.9, Thickness = 1 }, card)
-		text(card, title, 10, 4, inner - 4, 22, 14, WHITE, Enum.Font.BuilderSansBold)
-		box(card, 8, 28, inner, 1, WHITE, 0.92)
-		mark(title, card, nil, nil, "section")
-		local rows = {}
-		local function stack()
-			local y = 34
-			for _, row in ipairs(rows) do
-				if row.visible ~= false then
-					tween(row.frame, { Position = UDim2.fromOffset(8, y), Size = UDim2.fromOffset(inner, row.height) }, 0.25)
-					y += row.height + 5
-				end
-			end
-			item.height = y + 4
-			tween(card, { Size = UDim2.fromOffset(cardW, item.height) }, 0.25)
-			reflow()
-		end
-		local function row(height, label)
-			local entry = { frame = box(card, 8, 34, inner, height, WHITE, 1), height = height, visible = true }
-			table.insert(rows, entry)
-			if label then mark(label, entry.frame) end
-			function entry.setVisible(v)
-				entry.visible = v == true
-				entry.frame.Visible = entry.visible
-				stack()
-			end
-			stack()
-			return entry.frame, entry
-		end
-		local function flat(parent, str, x, y, w, h)
-			local b = button(parent, str, x, y, w, h)
-			b.BackgroundTransparency, b.TextColor3, b.TextSize = 0.94, WHITE, 12
-			b.MouseEnter:Connect(function() tween(b, { BackgroundTransparency = 0.88 }) end)
-			b.MouseLeave:Connect(function() tween(b, { BackgroundTransparency = 0.94 }) end)
-			return b
-		end
-
-		local Group = {}
-		function Group:CreateLabel(value)
-			local frame, entry = row(22)
-			local label = text(frame, value, 2, 0, inner - 4, 22, 12, GREY)
-			return {
-				Set = function(v) label.Text = v end,
-				Show = function(v) entry.setVisible(v) end,
-			}
-		end
-		function Group:CreateButton(o)
-			local frame, entry = row(28, o.Name)
-			local b = flat(frame, o.Name, 0, 0, inner, 28)
-			addRipple(b)
-			b.Activated:Connect(function() run(o.Callback) end)
-			return { Show = function(v) entry.setVisible(v) end }
-		end
-		function Group:CreateKeybind()
-			local b = flat(row(28, "Toggle UI Key"), "", 0, 0, inner, 28)
-			local label = text(b, "Toggle UI Key: " .. toggleKey.Name, 8, 0, inner - 16, 28, 12)
-			label.TextTruncate = Enum.TextTruncate.AtEnd
-			table.insert(keyListeners, function(name)
-				label.Text = "Toggle UI Key: " .. name
-			end)
-			b.Activated:Connect(function()
-				capturing = true
-				label.Text = "Press a key..."
-			end)
-		end
-		function Group:CreateSwitch(o)
-			local frame, entry = row(28, o.Name)
-			local b = flat(frame, "", 0, 0, inner, 28)
-			local label = text(b, o.Name, 8, 0, inner - 47, 28, 12)
-			label.TextTruncate = Enum.TextTruncate.AtEnd
-			local track = box(b, inner - 34, 7, 28, 14, WHITE, 0.85, 7)
-			local knob = box(track, 2, 2, 10, 10, WHITE, 0, 5)
-			local on = false
-			local function set(v, quiet)
-				on = v
-				tween(track, { BackgroundTransparency = on and 0.05 or 0.85 })
-				tween(knob, { Position = UDim2.fromOffset(on and 16 or 2, 2), BackgroundColor3 = on and BASE or WHITE })
-				if not quiet then
-					run(o.Callback, on)
-					note(o.Name .. (on and " enabled" or " disabled"))
-				end
-			end
-			b.Activated:Connect(function() set(not on) end)
-			return {
-				Set = set,
-				Show = function(v) entry.setVisible(v) end,
-			}
-		end
-		function Group:CreateSlider(o)
-			local frame, entry = row(34, o.Name)
-			text(frame, o.Name, 2, 0, inner - 49, 16, 12)
-			local label = text(frame, "", inner - 82, 0, 80, 16, 12, GREY, nil, Enum.TextXAlignment.Right)
-			local hit = button(frame, "", 0, 17, inner, 16)
-			local rail = box(hit, 2, 6, inner - 4, 4, WHITE, 0.85, 2)
-			local fill = box(rail, 0, 0, 0, 4, WHITE, 0, 2)
-			local value
-			local function set(v, quiet)
-				v = math.clamp(math.floor(v + 0.5), o.Min, o.Max)
-				if v == value then return end
-				value, label.Text = v, tostring(v)
-				fill.Size = UDim2.fromOffset((inner - 4) * (v - o.Min) / math.max(1, o.Max - o.Min), 4)
-				if not quiet then run(o.Callback, v) end
-			end
-			set(o.Default or o.Min, true)
-			hit.MouseButton1Down:Connect(function()
-				dragging = function()
-					set(o.Min + (o.Max - o.Min) * math.clamp((lastPoint.X - rail.AbsolutePosition.X / QUALITY) / (inner - 4), 0, 1))
-				end
-			end)
-			return {
-				Set = set,
-				Show = function(v) entry.setVisible(v) end,
-			}
-		end
-		function Group:CreateTextbox(o)
-			local frame, entry = row(28, o.Name)
-			local field = make("TextBox", { Position = UDim2.fromOffset(8, 0), Size = UDim2.fromOffset(inner - 16, 28), Text = "",
-				PlaceholderText = o.Name, PlaceholderColor3 = GREY, TextColor3 = WHITE, TextSize = 12,
-				Font = Enum.Font.BuilderSans, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false,
-				ClipsDescendants = true, BackgroundTransparency = 1 }, frame)
-			field.FocusLost:Connect(function() run(o.Callback, field.Text) end)
-			return {
-				Set = function(v) field.Text = v end,
-				IsFocused = function() return field:IsFocused() end,
-				Show = function(v) entry.setVisible(v) end,
-			}
-		end
-		-- a real dropdown, single or multi select, animated open with fading scroll edges
-		function Group:CreateDropdown(o)
-			local frame, entry = row(30, o.Name)
-			local header = flat(frame, "", 0, 0, inner, 30)
-			local caption = text(header, o.Name, 8, 0, inner - 31, 30, 12)
-			caption.TextTruncate = Enum.TextTruncate.AtEnd
-			local arrow = chevron(header, inner - 20, 9, 12, GREY)
-			local holder = make("CanvasGroup", { Position = UDim2.fromOffset(0, 34), Size = UDim2.fromOffset(inner, 0),
-				BackgroundTransparency = 1, Visible = false, ClipsDescendants = true }, frame)
-			local fade = make("UIGradient", { Rotation = 90 }, holder)
-			local list = make("ScrollingFrame", { Size = UDim2.fromOffset(inner, 0), ScrollBarThickness = 2,
-				ScrollingDirection = Enum.ScrollingDirection.Y, BackgroundTransparency = 1 }, holder)
-			local options, selected, opened, lines, height = {}, {}, false, {}, 0
-			local function paint()
-				local count, only = 0, nil
-				for _, option in ipairs(options) do
-					local on
-					if o.Multi then on = selected[option] == true else on = selected == option end
-					if on then count += 1; only = option end
-					if lines[option] then
-						lines[option].TextColor3 = on and WHITE or GREY
-						lines[option].Text = (on and "●  " or "○  ") .. option
-					end
-				end
-				if o.Multi then
-					caption.Text = o.Name .. "  " .. count .. "/" .. #options
-				else
-					caption.Text = o.Name .. ": " .. (only or "none")
-				end
-			end
-			local function shade()
-				local offset = list.CanvasPosition.Y / QUALITY
-				local range = #options * 24 - height
-				fade.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, math.clamp(offset / 20, 0, 1)),
-					NumberSequenceKeypoint.new(0.25, 0), NumberSequenceKeypoint.new(0.75, 0),
-					NumberSequenceKeypoint.new(1, math.clamp((range - offset) / 20, 0, 1)) })
-			end
-			local function size()
-				height = math.min(168, #options * 24)
-				list.Size = UDim2.fromOffset(inner, height)
-				holder.Visible = true
-				entry.height = opened and 34 + height or 30
-				stack()
-				tween(holder, { Size = UDim2.fromOffset(inner, opened and height or 0) }, 0.25)
-				if not opened then
-					task.delay(0.27, function()
-						if not opened then holder.Visible = false end
-					end)
-				end
-				shade()
-			end
-			list:GetPropertyChangedSignal("CanvasPosition"):Connect(shade)
-			local api = {}
-			function api.SetOptions(new)
-				options, lines = new, {}
-				for _, child in ipairs(list:GetChildren()) do child:Destroy() end
-				for i, option in ipairs(options) do
-					local line = button(list, "", 0, (i - 1) * 24, inner - 4, 22)
-					line.TextSize, line.TextXAlignment = 12, Enum.TextXAlignment.Left
-					line.BackgroundTransparency = 0.94
-					line.MouseEnter:Connect(function() tween(line, { BackgroundTransparency = 0.86 }) end)
-					line.MouseLeave:Connect(function() tween(line, { BackgroundTransparency = 0.94 }) end)
-					make("UIPadding", { PaddingLeft = UDim.new(0, 8) }, line)
-					lines[option] = line
-					line.Activated:Connect(function()
-						if o.Multi then
-							selected[option] = not selected[option] or nil
-							paint()
-							run(o.Callback, selected)
-						else
-							selected, opened = option, false
-							paint()
-							size()
-							tween(arrow, { Rotation = 0 })
-							run(o.Callback, option)
-						end
-					end)
-				end
-				list.CanvasSize = UDim2.fromOffset(0, #options * 24)
-				paint()
-				size()
-				shade()
-			end
-			function api.Set(value)
-				selected = o.Multi and table.clone(value or {}) or value
-				paint()
-			end
-			api.Show = function(v) entry.setVisible(v) end
-			header.Activated:Connect(function()
-				opened = not opened
-				tween(arrow, { Rotation = opened and 90 or 0 })
-				size()
-				shade()
-			end)
-			selected = o.Multi and {} or nil
-			api.SetOptions(o.Options or {})
-			return api
-		end
-		return Group
-	end
-end
 local function makeTab(name)
 	local scroll = scrollPage(pages[name], SCROLLH, true)
 	local items = {}
 	local function reflow()
 		local left, right = 12, 12
 		for _, item in ipairs(items) do
-			if item.visible == false then continue end
-			local x, y
+			local x, y = 30, math.max(left, right)
 			if item.half then
-				item.column = item.column or (if left <= right then 1 else 2)
-				if item.column == 1 then
-					x, y = 30, left
-					left += item.height + 12
+				if left <= right then
+					y, left = left, left + item.height + 10
 				else
-					x, y = COL2X, right
-					right += item.height + 12
+					x, y, right = COL2X, right, right + item.height + 10
 				end
 			else
-				x, y = 30, math.max(left, right)
-				left = y + item.height + 12
+				left = y + item.height + 10
 				right = left
 			end
-			tween(item.frame, { Position = UDim2.fromOffset(x, y) }, 0.25)
+			tween(item.frame, { Position = UDim2.fromOffset(x, y) }, 0.35)
 		end
-		tween(scroll, { CanvasSize = UDim2.fromOffset(0, math.max(left, right) + 12) }, 0.25)
+		tween(scroll, { CanvasSize = UDim2.fromOffset(0, math.max(left, right) + 8) }, 0.35)
 	end
 	local function add(height, half)
 		local item = { frame = box(scroll, 30, 12, half and HALFW or FULLW, height, WHITE, 1), height = height, half = half,
@@ -1210,19 +966,198 @@ local function makeTab(name)
 		addTab(sub, name)
 		return makeTab(sub)
 	end
-	local tabGroups = makeGroupFactory(add, reflow, mark, { full = FULLW, half = HALFW })
+	-- each Atlas folder becomes its own card; pass true to span the full width
 	function Tab:CreateGroup(title, full)
-		return tabGroups(title, full)
-	end
-	-- hides every card whose title does not match the filter text
-	function Tab:SetFilter(text)
-		text = (text or ""):lower()
-		for _, item in ipairs(items) do
-			local match = text == "" or (item.label ~= nil and item.label:lower():find(text, 1, true) ~= nil)
-			item.visible = match
-			item.frame.Visible = match
+		local card, item = add(34, not full)
+		item.card = true
+		local inner = full and FULLW or HALFW
+		local cardW = inner + 16
+		card.BackgroundTransparency = 0.97
+		make("UICorner", { CornerRadius = UDim.new(0, 10) }, card)
+		make("UIStroke", { Color = WHITE, Transparency = 0.9, Thickness = 1 }, card)
+		text(card, title, 10, 4, inner - 4, 22, 14, WHITE, Enum.Font.BuilderSansBold)
+		box(card, 8, 28, inner, 1, WHITE, 0.92)
+		mark(title, card, nil, nil, "section")
+		local rows = {}
+		local function stack()
+			local y = 34
+			for _, row in ipairs(rows) do
+				row.frame.Position = UDim2.fromOffset(8, y)
+				row.frame.Size = UDim2.fromOffset(inner, row.height)
+				y += row.height + 4
+			end
+			item.height = y + 4
+			tween(card, { Size = UDim2.fromOffset(cardW, item.height) }, 0.25)
+			reflow()
 		end
-		reflow()
+		local function row(height, label)
+			local entry = { frame = box(card, 8, 34, inner, height, WHITE, 1), height = height }
+			table.insert(rows, entry)
+			if label then mark(label, entry.frame) end
+			stack()
+			return entry.frame, entry
+		end
+		local function flat(parent, str, x, y, w, h)
+			local b = button(parent, str, x, y, w, h)
+			b.BackgroundTransparency, b.TextColor3, b.TextSize = 0.94, WHITE, 12
+			b.MouseEnter:Connect(function() tween(b, { BackgroundTransparency = 0.88 }) end)
+			b.MouseLeave:Connect(function() tween(b, { BackgroundTransparency = 0.94 }) end)
+			return b
+		end
+
+		local Group = {}
+		function Group:CreateLabel(value)
+			local label = text(row(20), value, 2, 0, inner - 4, 20, 12, GREY)
+			return { Set = function(v) label.Text = v end }
+		end
+		function Group:CreateButton(o)
+			local b = flat(row(26, o.Name), o.Name, 0, 0, inner, 26)
+			addRipple(b)
+			b.Activated:Connect(function() run(o.Callback) end)
+		end
+		function Group:CreateSwitch(o)
+			local b = flat(row(26, o.Name), "", 0, 0, inner, 26)
+			local label = text(b, o.Name, 8, 0, inner - 47, 26, 12)
+			label.TextTruncate = Enum.TextTruncate.AtEnd
+			local track = box(b, inner - 34, 6, 28, 14, WHITE, 0.85, 7)
+			local knob = box(track, 2, 2, 10, 10, WHITE, 0, 5)
+			local on = false
+			local function set(v, quiet)
+				on = v
+				tween(track, { BackgroundTransparency = on and 0.05 or 0.85 })
+				tween(knob, { Position = UDim2.fromOffset(on and 16 or 2, 2), BackgroundColor3 = on and BASE or WHITE })
+				if not quiet then
+					run(o.Callback, on)
+					note(o.Name .. (on and " enabled" or " disabled"))
+				end
+			end
+			b.Activated:Connect(function() set(not on) end)
+			return { Set = set }
+		end
+		function Group:CreateSlider(o)
+			local frame = row(32, o.Name)
+			text(frame, o.Name, 2, 0, inner - 49, 16, 12)
+			local label = text(frame, "", inner - 82, 0, 80, 16, 12, GREY, nil, Enum.TextXAlignment.Right)
+			local hit = button(frame, "", 0, 16, inner, 16)
+			local rail = box(hit, 2, 6, inner - 4, 4, WHITE, 0.85, 2)
+			local fill = box(rail, 0, 0, 0, 4, WHITE, 0, 2)
+			local value
+			local function set(v, quiet)
+				v = math.clamp(math.floor(v + 0.5), o.Min, o.Max)
+				if v == value then return end
+				value, label.Text = v, tostring(v)
+				fill.Size = UDim2.fromOffset((inner - 4) * (v - o.Min) / math.max(1, o.Max - o.Min), 4)
+				if not quiet then run(o.Callback, v) end
+			end
+			set(o.Default or o.Min, true)
+			hit.MouseButton1Down:Connect(function()
+				dragging = function()
+					set(o.Min + (o.Max - o.Min) * math.clamp((lastPoint.X - rail.AbsolutePosition.X / QUALITY) / (inner - 4), 0, 1))
+				end
+			end)
+			return { Set = set }
+		end
+		function Group:CreateTextbox(o)
+			local frame = box(row(26, o.Name), 0, 0, inner, 26, WHITE, 0.94, 6)
+			local field = make("TextBox", { Position = UDim2.fromOffset(8, 0), Size = UDim2.fromOffset(inner - 16, 26), Text = "",
+				PlaceholderText = o.Name, PlaceholderColor3 = GREY, TextColor3 = WHITE, TextSize = 12,
+				Font = Enum.Font.BuilderSans, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false,
+				ClipsDescendants = true, BackgroundTransparency = 1 }, frame)
+			field.FocusLost:Connect(function() run(o.Callback, field.Text) end)
+			return {
+				Set = function(v) field.Text = v end,
+				IsFocused = function() return field:IsFocused() end,
+			}
+		end
+		-- a real dropdown, single or multi select, with fading scroll edges
+		function Group:CreateDropdown(o)
+			local frame, entry = row(28, o.Name)
+			local header = flat(frame, "", 0, 0, inner, 28)
+			local caption = text(header, o.Name, 8, 0, inner - 31, 28, 12)
+			caption.TextTruncate = Enum.TextTruncate.AtEnd
+			local arrow = chevron(header, inner - 20, 8, 12, GREY)
+			local holder = make("CanvasGroup", { Position = UDim2.fromOffset(0, 32), Size = UDim2.fromOffset(inner, 0),
+				BackgroundTransparency = 1, Visible = false }, frame)
+			local fade = make("UIGradient", { Rotation = 90 }, holder)
+			local list = make("ScrollingFrame", { Size = UDim2.fromOffset(inner, 0), ScrollBarThickness = 2,
+				ScrollingDirection = Enum.ScrollingDirection.Y, BackgroundTransparency = 1 }, holder)
+			local options, selected, opened, lines, height = {}, {}, false, {}, 0
+			local function paint()
+				local count, only = 0, nil
+				for _, option in ipairs(options) do
+					local on
+					if o.Multi then on = selected[option] == true else on = selected == option end
+					if on then count += 1; only = option end
+					if lines[option] then
+						lines[option].TextColor3 = on and WHITE or GREY
+						lines[option].Text = (on and "●  " or "○  ") .. option
+					end
+				end
+				if o.Multi then
+					caption.Text = o.Name .. "  " .. count .. "/" .. #options
+				else
+					caption.Text = o.Name .. ": " .. (only or "none")
+				end
+			end
+			local function size()
+				height = math.min(144, #options * 24)
+				list.Size = UDim2.fromOffset(inner, height)
+				holder.Size = UDim2.fromOffset(inner, height)
+				holder.Visible = opened
+				entry.height = opened and 32 + height or 28
+				stack()
+			end
+			local function shade()
+				local offset = list.CanvasPosition.Y / QUALITY
+				local range = #options * 24 - height
+				fade.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, math.clamp(offset / 20, 0, 1)),
+					NumberSequenceKeypoint.new(0.25, 0), NumberSequenceKeypoint.new(0.75, 0),
+					NumberSequenceKeypoint.new(1, math.clamp((range - offset) / 20, 0, 1)) })
+			end
+			list:GetPropertyChangedSignal("CanvasPosition"):Connect(shade)
+			local api = {}
+			function api.SetOptions(new)
+				options, lines = new, {}
+				for _, child in ipairs(list:GetChildren()) do child:Destroy() end
+				for i, option in ipairs(options) do
+					local line = button(list, "", 0, (i - 1) * 24, inner - 4, 22)
+					line.TextSize, line.TextXAlignment = 12, Enum.TextXAlignment.Left
+					make("UIPadding", { PaddingLeft = UDim.new(0, 8) }, line)
+					lines[option] = line
+					line.Activated:Connect(function()
+						if o.Multi then
+							selected[option] = not selected[option] or nil
+							paint()
+							run(o.Callback, selected)
+						else
+							selected, opened = option, false
+							paint()
+							size()
+							tween(arrow, { Rotation = 0 })
+							run(o.Callback, option)
+						end
+					end)
+				end
+				list.CanvasSize = UDim2.fromOffset(0, #options * 24)
+				paint()
+				size()
+				shade()
+			end
+			function api.Set(value)
+				selected = o.Multi and table.clone(value or {}) or value
+				paint()
+			end
+			header.Activated:Connect(function()
+				opened = not opened
+				tween(arrow, { Rotation = opened and 90 or 0 })
+				size()
+				shade()
+			end)
+			selected = o.Multi and {} or nil
+			api.SetOptions(o.Options or {})
+			return api
+		end
+		return Group
 	end
 	function Tab:CreateSection(title)
 		local frame = add(20)
@@ -1322,11 +1257,6 @@ local function makeTab(name)
 			field.Size, view.CanvasSize = UDim2.fromOffset(FULLW - 4, tall), UDim2.fromOffset(0, tall)
 		end
 		field:GetPropertyChangedSignal("Text"):Connect(fit)
-		if o.Live then
-			field:GetPropertyChangedSignal("Text"):Connect(function()
-				run(o.Callback, field.Text)
-			end)
-		end
 		field.FocusLost:Connect(function() run(o.Callback, field.Text) end)
 		fit()
 		return {
@@ -1533,101 +1463,6 @@ topButton.Activated:Connect(toggle)
 function Window:SetVisible(value) setVisible(value) end
 function Window:Show() setVisible(true) end
 function Window:Hide() setVisible(false) end
-
--- centered overlay panels, styled like the search overlay, for editing configs
-local panelOverlay, panelOnClose
-local function closePanel()
-	if not panelOverlay then return end
-	local old, onClose = panelOverlay, panelOnClose
-	panelOverlay, panelOnClose = nil, nil
-	if onClose then pcall(onClose) end
-	tween(old, { GroupTransparency = 1 }, 0.25)
-	if blur and target == 1 then tween(blur, { Size = config.Blur or 20 }, 0.25) end
-	task.delay(0.26, function() old:Destroy() end)
-end
-
-function Window:OpenPanel(o)
-	o = o or {}
-	closePanel()
-	local wide, tall = 600, HEIGHT - 60
-	local overlay = make("CanvasGroup", { Size = UDim2.fromOffset(WIDTH, HEIGHT), GroupTransparency = 1, ZIndex = 20 }, root)
-	local scrim = make("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
-		BackgroundTransparency = 0.25 }, overlay)
-	make("UICorner", { CornerRadius = UDim.new(0, 14) }, scrim)
-	scrim.Activated:Connect(function() closePanel() end)
-	local panel = make("Frame", { Position = UDim2.fromOffset((WIDTH - wide) / 2, (HEIGHT - tall) / 2),
-		Size = UDim2.fromOffset(wide, tall), BackgroundColor3 = BASE, ZIndex = 3 }, overlay)
-	make("UICorner", { CornerRadius = UDim.new(0, 14) }, panel)
-	make("UIStroke", { Color = WHITE, Transparency = 0.9, Thickness = 1.5 }, panel)
-	text(panel, o.Title or "", 18, 12, wide - 110, 28, 18, WHITE, Enum.Font.BuilderSansBold)
-	local closeBtn = button(panel, "", wide - 48, 10, 36, 30)
-	closeBtn.Text = ""
-	for _, angle in ipairs({ 45, -45 }) do
-		local bar = box(closeBtn, 18, 15, 13, 2, WHITE, 0, 1)
-		bar.AnchorPoint, bar.Rotation = Vector2.new(0.5, 0.5), angle
-	end
-	closeBtn.Activated:Connect(function() closePanel() end)
-	local fieldBar = box(panel, 14, 46, wide - 28, 40, WHITE, 0.95, 10)
-	local field = make("TextBox", { Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(wide - 60, 40), Text = "",
-		PlaceholderText = "Filter...", PlaceholderColor3 = GREY, TextColor3 = WHITE, TextSize = 15,
-		Font = Enum.Font.BuilderSans, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false,
-		ClipsDescendants = true, BackgroundTransparency = 1 }, fieldBar)
-	local scroll = make("ScrollingFrame", { Position = UDim2.fromOffset(14, 98), Size = UDim2.fromOffset(wide - 28, tall - 112),
-		CanvasSize = UDim2.new(), ScrollBarThickness = 3, ScrollBarImageColor3 = WHITE, ScrollBarImageTransparency = 0.6,
-		ScrollingDirection = Enum.ScrollingDirection.Y }, panel)
-	local pitems = {}
-	local pfull = wide - 76
-	local phalf = math.floor((pfull - 9) / 2)
-	local preflow
-	local function padd(height, half)
-		local item = { frame = box(scroll, 30, 12, half and phalf or pfull, height, WHITE, 1), height = height, half = half }
-		table.insert(pitems, item)
-		preflow()
-		return item.frame, item
-	end
-	preflow = function()
-		local left, right = 12, 12
-		for _, item in ipairs(pitems) do
-			if item.visible == false then continue end
-			local x, y
-			if item.half then
-				item.column = item.column or (if left <= right then 1 else 2)
-				if item.column == 1 then
-					x, y = 30, left
-					left += item.height + 12
-				else
-					x, y = 30 + phalf + 9, right
-					right += item.height + 12
-				end
-			else
-				x, y = 30, math.max(left, right)
-				left = y + item.height + 12
-				right = left
-			end
-			tween(item.frame, { Position = UDim2.fromOffset(x, y) }, 0.25)
-		end
-		tween(scroll, { CanvasSize = UDim2.fromOffset(0, math.max(left, right) + 12) }, 0.25)
-	end
-	field:GetPropertyChangedSignal("Text"):Connect(function()
-		local value = field.Text:lower()
-		for _, item in ipairs(pitems) do
-			local match = value == "" or (item.label ~= nil and item.label:lower():find(value, 1, true) ~= nil)
-			item.visible = match
-			item.frame.Visible = match
-		end
-		preflow()
-	end)
-	local createGroup = makeGroupFactory(padd, preflow, function() end, { full = pfull, half = phalf })
-	panelOnClose = o.OnClose
-	panelOverlay = overlay
-	tween(overlay, { GroupTransparency = 0 }, 0.3)
-	if blur then tween(blur, { Size = (config.Blur or 20) + 12 }, 0.3) end
-	return {
-		CreateGroup = function(_, title, full)
-			return createGroup(title, full)
-		end,
-	}
-end
 
 local function keyPressed()
 	if keyHeld or capturing then return end
@@ -1855,8 +1690,6 @@ local function pressDrag(input)
 end
 UIS.InputBegan:Connect(pressDrag)
 background.InputBegan:Connect(pressDrag)
-titleRow.InputBegan:Connect(pressDrag)
-for _, letter in ipairs(letters) do letter.InputBegan:Connect(pressDrag) end
 
 local releaseConnection = UIS.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
