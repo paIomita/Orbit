@@ -663,7 +663,7 @@ local function makeTab(name)
 			Reset = function() elapsed, since, finished = 0, since and os.clock(), false end,
 		}
 	end
-	function Tab:CreateKeybind() piece(buildKeybind, 58, 42) mark("Toggle key", keyButtons[#keyButtons], nil, nil, "press") end
+	function Tab:CreateKeybind() piece(buildKeybind, 58, 42) mark("Toggle key", keyButtons[#keyButtons]) end
 	function Tab:CreateConsole() piece(buildConsole, 58, 310) mark("Console", lastFrame()) end
 	function Tab:CreateSubTab(sub)
 		addTab(sub, name)
@@ -694,7 +694,7 @@ local function makeTab(name)
 	end
 	local function searchableButton(parent, o, x, w)
 		local api, b = newButton(parent, o, x, w)
-		mark(function() return b.Text end, b, nil, nil, "press")
+		mark(function() return b.Text end, b)
 		return api
 	end
 	function Tab:CreateButton(o) return searchableButton(add(36), o, 0, 499) end
@@ -737,7 +737,7 @@ local function makeTab(name)
 	function Tab:CreateTextbox(o)
 		local height = o.Height or 34
 		local frame = box(add(height), 0, 0, 499, height, WHITE, 0.95, 8)
-		mark(o.Name or "Textbox", frame, nil, nil, "press")
+		mark(o.Name or "Textbox", frame)
 		local view = make("ScrollingFrame", { Size = UDim2.fromOffset(499, height), CanvasSize = UDim2.new(),
 			ScrollBarThickness = o.Multiline and 3 or 0, ScrollBarImageColor3 = WHITE, ScrollBarImageTransparency = 0.6,
 			ScrollingDirection = Enum.ScrollingDirection.Y }, frame)
@@ -925,10 +925,10 @@ end
 local closeSearch = function() end
 local function setVisible(value)
 	if closing then return end
-	closeSearch()
 	finishFade()
 	if alpha >= 1 then snapshot() end
 	target = value and 1 or 0
+	closeSearch()
 	part.CanQuery = value
 	if value then gui.Enabled, dimGui.Enabled = true, true end
 end
@@ -949,16 +949,6 @@ do
 	if searchKey == nil then searchKey = Enum.KeyCode.Tab end
 	local overlay, field, move, choose
 
-	local function flash(parent, props)
-		local frame = make("Frame", { BackgroundColor3 = WHITE, BackgroundTransparency = 0.75, ZIndex = 8 }, parent)
-		for k, v in pairs(props) do frame[k] = v end
-		make("UICorner", { CornerRadius = UDim.new(0, 8) }, frame)
-		local fade = TweenService:Create(frame, TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-			{ BackgroundTransparency = 1 })
-		fade.Completed:Connect(function() frame:Destroy() end)
-		fade:Play()
-	end
-
 	local function goTo(entry)
 		closeSearch()
 		local name = entry.tab
@@ -966,16 +956,7 @@ do
 		local parent = PARENT[name]
 		if parent and not open[parent] then toggleGroup(parent) end
 		show(name)
-		if not entry.target then
-			if GROUPS[entry.tab] and not open[entry.tab] then toggleGroup(entry.tab) end
-			task.delay(0.4, function()
-				local spot = layout()[entry.tab]
-				if spot and not closing then
-					flash(root, { Position = UDim2.fromOffset(spot.x, spot.y), Size = UDim2.fromOffset(spot.w, spot.h) })
-				end
-			end)
-			return
-		end
+		if not entry.target then return end
 		if entry.reveal then entry.reveal() end
 		task.delay(0.45, function()
 			local target, scroll = entry.target, entry.scroll
@@ -983,7 +964,6 @@ do
 			local y = (target.AbsolutePosition.Y - scroll.AbsolutePosition.Y + scroll.CanvasPosition.Y) / QUALITY
 			local lowest = math.max(0, scroll.CanvasSize.Y.Offset - 372)
 			tween(scroll, { CanvasPosition = Vector2.new(0, math.clamp(y - 40, 0, lowest) * QUALITY) }, 0.35)
-			if entry.kind == "press" then flash(target, { Size = UDim2.fromScale(1, 1) }) end
 		end)
 	end
 
@@ -992,15 +972,19 @@ do
 	end
 	local function find(query)
 		query = query:lower()
-		local found, order = {}, 0
+		local found, order, seen = {}, 0, {}
 		local function consider(entry, label, where)
 			local at = label:lower():find(query, 1, true)
 			local score = at == 1 and 1 or at and 2 or where:lower():find(query, 1, true) and 3
-			if not score then return end
+			local key = entry.tab .. "/" .. label
+			if not score or seen[key] then return end
+			seen[key] = true
 			order += 1
-			table.insert(found, { entry = entry, label = label, where = where, score = score, order = order })
+			table.insert(found, { entry = entry, label = label, score = score, order = order })
 		end
-		for _, tabName in ipairs(ORDER) do consider({ tab = tabName }, tabName, path(tabName)) end
+		for _, tabName in ipairs(ORDER) do
+			if not GROUPS[tabName] then consider({ tab = tabName }, tabName, path(tabName)) end
+		end
 		for _, entry in ipairs(searchIndex) do
 			if query ~= "" or entry.kind == "section" then
 				local label = type(entry.label) == "function" and entry.label() or entry.label
@@ -1014,31 +998,33 @@ do
 		return found
 	end
 
+	local function ease(object, goal, duration)
+		TweenService:Create(object, TweenInfo.new(duration, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), goal):Play()
+	end
+
 	closeSearch = function()
 		if not overlay then return end
-		local old, box_, zoom = overlay, field, overlay:FindFirstChild("Panel"):FindFirstChildOfClass("UIScale")
+		local old, box_ = overlay, field
 		overlay, field, move, choose = nil, nil, nil, nil
 		box_.TextEditable = false
 		box_:ReleaseFocus()
-		tween(old, { GroupTransparency = 1 }, 0.2)
-		tween(zoom, { Scale = 0.96 }, 0.2)
-		task.delay(0.2, function() old:Destroy() end)
+		ease(old, { GroupTransparency = 1 }, 0.3)
+		if target == 1 and not closing then ease(blur, { Size = config.Blur or 20 }, 0.3) end
+		task.delay(0.3, function() old:Destroy() end)
 	end
 
 	local function openSearch()
 		if target == 0 then setVisible(true) end
 		overlay = make("CanvasGroup", { Size = UDim2.fromOffset(WIDTH, HEIGHT), GroupTransparency = 1, ZIndex = 20 }, root)
 		local scrim = make("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
-			BackgroundTransparency = 0.35 }, overlay)
+			BackgroundTransparency = 0.2 }, overlay)
 		make("UICorner", { CornerRadius = UDim.new(0, 14) }, scrim)
 		scrim.Activated:Connect(function() closeSearch() end)
 
-		local panel = make("TextButton", { Name = "Panel", Text = "", Position = UDim2.fromOffset(WIDTH / 2, 40),
+		local panel = make("TextButton", { Text = "", Position = UDim2.fromOffset(WIDTH / 2, 40),
 			AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(440, 340), BackgroundColor3 = BASE,
 			BackgroundTransparency = 0, ZIndex = 3 }, overlay)
 		make("UICorner", { CornerRadius = UDim.new(0, 14) }, panel)
-		local zoom = make("UIScale", { Scale = 0.96 }, panel)
-
 		local bar = box(panel, 12, 12, 416, 42, WHITE, 0.95, 10)
 		field = make("TextBox", { Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(388, 42), Text = "",
 			PlaceholderText = "Search tabs and settings...", PlaceholderColor3 = GREY, TextColor3 = WHITE, TextSize = 15,
@@ -1051,27 +1037,31 @@ do
 			ScrollBarImageTransparency = 0.6, ScrollingDirection = Enum.ScrollingDirection.Y }, holder)
 
 		local results, rows, selected = {}, {}, 1
+		local glide
 		local function select(index, follow)
 			if #rows == 0 then return end
 			selected = (index - 1) % #rows + 1
+			local spot = UDim2.fromOffset(0, (selected - 1) * 38)
+			if glide.BackgroundTransparency == 1 then glide.Position = spot end
+			tween(glide, { Position = spot, BackgroundTransparency = 0.94 }, 0.25)
 			for i, row in ipairs(rows) do
-				tween(row, { BackgroundTransparency = i == selected and 0.91 or 1 }, 0.12)
+				tween(row:FindFirstChildOfClass("TextLabel"), { TextColor3 = i == selected and WHITE or GREY }, 0.25)
 			end
 			if follow then
-				local top, offset = (selected - 1) * 48, list.CanvasPosition.Y / QUALITY
-				offset = math.clamp(offset, math.max(0, top + 46 - 256), top)
+				local top, offset = (selected - 1) * 38, list.CanvasPosition.Y / QUALITY
+				offset = math.clamp(offset, math.max(0, top + 36 - 256), top)
 				list.CanvasPosition = Vector2.new(0, offset * QUALITY)
 			end
 		end
 		local function shade()
 			local offset = list.CanvasPosition.Y / QUALITY
-			local range = #rows * 48 - 256
+			local range = #rows * 38 - 256
 			local top = math.clamp(offset / 20, 0, 1)
 			local bottom = math.clamp((range - offset) / 20, 0, 1)
 			fade.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, top), NumberSequenceKeypoint.new(0.16, 0),
 				NumberSequenceKeypoint.new(0.84, 0), NumberSequenceKeypoint.new(1, bottom) })
 			for i, row in ipairs(rows) do
-				local center = (i - 1) * 48 + 23 - offset
+				local center = (i - 1) * 38 + 18 - offset
 				local near = top * (1 - math.clamp(center / 70, 0, 1))
 				local far = bottom * (1 - math.clamp((256 - center) / 70, 0, 1))
 				row:FindFirstChildOfClass("UIScale").Scale = 1 - 0.03 * math.max(near, far)
@@ -1080,13 +1070,14 @@ do
 		list:GetPropertyChangedSignal("CanvasPosition"):Connect(shade)
 		local function draw()
 			for _, child in ipairs(list:GetChildren()) do child:Destroy() end
-			results, rows = find(field.Text), {}
+			results, rows, selected = find(field.Text), {}, 1
+			glide = box(list, 0, 0, 408, 36, WHITE, 1, 8)
+			glide.ZIndex = 1
 			for i, result in ipairs(results) do
-				local row = button(list, "", 204, (i - 1) * 48 + 23, 408, 46)
+				local row = button(list, "", 204, (i - 1) * 38 + 18, 408, 36)
 				row.AnchorPoint = Vector2.new(0.5, 0.5)
 				make("UIScale", {}, row)
-				text(row, result.label, 12, 5, 384, 20, 15)
-				text(row, result.where, 12, 25, 384, 16, 12, GREY)
+				text(row, result.label, 12, 0, 384, 36, 14, GREY)
 				row.MouseEnter:Connect(function() select(i) end)
 				row.Activated:Connect(function()
 					if overlay then goTo(result.entry) end
@@ -1096,12 +1087,18 @@ do
 			if #results == 0 then
 				text(list, "Nothing found", 0, 20, 408, 20, 14, GREY, nil, Enum.TextXAlignment.Center)
 			end
-			list.CanvasSize = UDim2.fromOffset(0, #results * 48)
+			list.CanvasSize = UDim2.fromOffset(0, #results * 38)
 			list.CanvasPosition = Vector2.zero
-			select(1)
 			shade()
 		end
-		move = function(direction) select(selected + direction, true) end
+		list.MouseLeave:Connect(function() tween(glide, { BackgroundTransparency = 1 }) end)
+		move = function(direction)
+			if glide.BackgroundTransparency == 1 then
+				select(selected, true)
+			else
+				select(selected + direction, true)
+			end
+		end
 		choose = function()
 			if results[selected] then goTo(results[selected].entry) end
 		end
@@ -1117,8 +1114,8 @@ do
 		end)
 		draw()
 
-		tween(overlay, { GroupTransparency = 0 }, 0.25)
-		tween(zoom, { Scale = 1 }, 0.3)
+		ease(overlay, { GroupTransparency = 0 }, 0.35)
+		ease(blur, { Size = (config.Blur or 20) + 12 }, 0.35)
 		local mine = field
 		task.defer(function()
 			if field == mine then mine:CaptureFocus() end
