@@ -475,43 +475,64 @@ local function buildProfile(home)
 	text(home, "@" .. player.Name, 0, 176, 559, 22, 16, GREY, nil, center)
 end
 local timers = {}
--- digits on wheels that roll to their new value
+-- digits on wheels that slide to their new value, up when counting up and down when counting down
 local function odometer(parent, w, h)
 	local TextService = game:GetService("TextService")
 	local holder = make("CanvasGroup", { Size = UDim2.fromOffset(w, h) }, parent)
-	local shape, wheels = nil, {}
+	local shape, wheels = nil, {} -- wheels are listed from left to right
 	local function width(character)
 		return TextService:GetTextSize(character, 28, Enum.Font.BuilderSans, Vector2.new(200, 50)).X
 	end
-	return function(value)
-		local newShape = (value:gsub("%d", "0"))
-		if newShape ~= shape then
-			shape, wheels = newShape, {}
-			for _, child in ipairs(holder:GetChildren()) do child:Destroy() end
-			local x = w / 2
-			for character in newShape:gmatch(".") do x -= width(character) / 2 end
-			for i = 1, #newShape do
-				local character = newShape:sub(i, i)
-				local size = width(character)
-				if character == "0" then
-					local cell = box(holder, x, (h - 32) / 2, size, 32, WHITE, 1)
-					cell.ClipsDescendants = true
-					local wheel = box(cell, 0, 0, size, 320, WHITE, 1)
-					for digit = 0, 9 do
-						text(wheel, tostring(digit), 0, digit * 32, size, 32, 28, WHITE, nil, center)
-					end
-					wheels[i] = { frame = wheel, digit = 0 }
-				else
-					text(holder, character, x, (h - 32) / 2, size, 32, 28, WHITE, nil, center)
+	local function rebuild(newShape)
+		local old = wheels
+		shape, wheels = newShape, {}
+		for _, child in ipairs(holder:GetChildren()) do child:Destroy() end
+		local x = w / 2
+		for character in newShape:gmatch(".") do x -= width(character) / 2 end
+		for i = 1, #newShape do
+			local character = newShape:sub(i, i)
+			local size = width(character)
+			if character == "0" then
+				local cell = box(holder, x, (h - 32) / 2, size, 32, WHITE, 1)
+				cell.ClipsDescendants = true
+				-- three sets of 0-9, so a wheel can roll past 9 or 0 without jumping back
+				local wheel = box(cell, 0, 0, size, 960, WHITE, 1)
+				for row = 0, 29 do
+					text(wheel, tostring(row % 10), 0, row * 32, size, 32, 28, WHITE, nil, center)
 				end
-				x += size
+				table.insert(wheels, { frame = wheel, at = i, digit = 0 })
+			else
+				text(holder, character, x, (h - 32) / 2, size, 32, 28, WHITE, nil, center)
 			end
+			x += size
 		end
-		for i, wheel in pairs(wheels) do
-			local digit = tonumber(value:sub(i, i))
+		-- keep what each digit was showing, matched from the right, so a new digit does not restart the rest
+		for back = 0, math.min(#old, #wheels) - 1 do
+			local from, to = old[#old - back], wheels[#wheels - back]
+			to.digit = from.digit
+			to.frame.Position = from.frame.Position
+		end
+	end
+	return function(value, down, duration)
+		local newShape = (value:gsub("%d", "0"))
+		if newShape ~= shape then rebuild(newShape) end
+		for _, wheel in ipairs(wheels) do
+			local digit = tonumber(value:sub(wheel.at, wheel.at))
 			if digit ~= wheel.digit then
 				wheel.digit = digit
-				tween(wheel.frame, { Position = UDim2.fromOffset(0, -digit * 32) }, 0.6)
+				-- move to the matching row in the set that has room in the direction of travel
+				local row = -wheel.frame.Position.Y.Offset / 32
+				row = (down and 20 or 10) + row % 10
+				wheel.frame.Position = UDim2.fromOffset(0, math.floor(-row * 32 + 0.5))
+				local goal
+				if down then
+					goal = math.floor(row)
+					goal -= (goal - digit) % 10
+				else
+					goal = math.ceil(row)
+					goal += (digit - goal) % 10
+				end
+				tween(wheel.frame, { Position = UDim2.fromOffset(0, -goal * 32) }, duration or 0.6)
 			end
 		end
 	end
@@ -617,6 +638,7 @@ local function makeTab(name)
 			display = function(value) label.Text = value end
 		end
 		local intro -- when the first value arrived
+		local shownStep -- last step drawn while sliding up to that value
 		local elapsed, since, finished = 0, os.clock(), false
 		local function passed() return elapsed + (since and os.clock() - since or 0) end
 		table.insert(timers, function()
@@ -633,12 +655,24 @@ local function makeTab(name)
 			else
 				value = passed()
 			end
-			if value and o.Animation == "Count" then
+			local counting = false
+			if value and (o.Animation == "Count" or o.Animation == "Slide") then
 				intro = intro or os.clock()
-				local t = math.min(1, (os.clock() - intro) / (o.Duration or 2.5))
-				value = math.floor(value * (1 - (1 - t) ^ 4))
+				local time = os.clock() - intro
+				local length = o.Duration or 2.5
+				counting = time < length
+				if counting then
+					-- sliding digits need a moment to move, so they step instead of changing every frame
+					if o.Animation == "Slide" then
+						local step = time // 0.09
+						if step == shownStep then return end
+						shownStep, time = step, step * 0.09
+					end
+					value = math.floor(value * (1 - (1 - time / length) ^ 4))
+				end
 			end
-			display(value and (o.Format or format)(value) or "--")
+			display(value and (o.Format or format)(value) or "--",
+				o.Countdown ~= nil and not counting, counting and 0.12 or 0.6)
 		end)
 		return {
 			Pause = function() elapsed, since = passed(), nil end,
