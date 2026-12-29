@@ -607,25 +607,69 @@ local function heading(page, title, sub)
 	text(page, sub, 30, 30, 400, 18, 14, GREY)
 end
 local repaints = {}
-local function toggleCard(page, name, x, y, w, store, onChange)
-	local card = button(page, "", x, y, w, 42)
+-- box fills from 70%, then the tick draws itself one stroke at a time
+local function checkbox(card)
+	local frame = box(card, 10, 9, 18, 18, WHITE, 1, 5)
+	local border = make("UIStroke", { Color = WHITE, Transparency = 0.55, Thickness = 1.5 }, frame)
+	local fill = box(frame, 9, 9, 18, 18, WHITE, 1, 5)
+	fill.AnchorPoint = Vector2.new(0.5, 0.5)
+	local scale = make("UIScale", { Scale = 0.7 }, fill)
+	local function stroke(x1, y1, x2, y2)
+		local bar = box(frame, x1, y1, 0, 2, BASE, 0, 1)
+		bar.AnchorPoint, bar.ZIndex = Vector2.new(0.5, 0.5), 4
+		bar.Rotation = math.deg(math.atan2(y2 - y1, x2 - x1))
+		local length = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2) + 1
+		return function(on, duration, delayFor, instant)
+			local goal = { Size = UDim2.fromOffset(on and length or 0, 2),
+				Position = UDim2.fromOffset(on and (x1 + x2) / 2 or x1, on and (y1 + y2) / 2 or y1) }
+			if instant then
+				for k, v in pairs(goal) do bar[k] = v end
+			else
+				TweenService:Create(bar, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false,
+					delayFor), goal):Play()
+			end
+		end
+	end
+	local short, long = stroke(4, 9.5, 7.5, 13), stroke(7.5, 13, 14, 5.5)
+	return function(on, instant)
+		if instant then
+			fill.BackgroundTransparency, scale.Scale, border.Transparency = on and 0 or 1, on and 1 or 0.7, on and 1 or 0.55
+		else
+			tween(fill, { BackgroundTransparency = on and 0 or 1 }, 0.3)
+			tween(scale, { Scale = on and 1 or 0.7 }, 0.3)
+			tween(border, { Transparency = on and 1 or 0.55 }, 0.3)
+		end
+		short(on, 0.12, on and 0.15 or 0, instant)
+		long(on, on and 0.18 or 0.12, on and 0.27 or 0, instant)
+	end
+end
+
+local function toggleCard(page, name, x, y, w, store, onChange, asCheckbox)
+	local card = button(page, "", x, y, w, asCheckbox and 36 or 42)
 	card.BackgroundTransparency = 0.96
 	make("UIStroke", { Color = WHITE, Transparency = 0.93, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, card)
-	local label = text(card, name, 10, 0, w - 54, 42, 13)
-	label.TextWrapped = true
-	local track = box(card, w - 40, 12, 32, 18, WHITE, 0.85, 9)
-	local knob = box(track, 3, 3, 12, 12, WHITE, 0, 6)
+	local paint
 	store[name] = false
-	local function paint(instant)
-		local on = store[name]
-		local fill = { BackgroundTransparency = on and 0.05 or 0.85 }
-		local spot = { Position = UDim2.fromOffset(on and 17 or 3, 3), BackgroundColor3 = on and BASE or WHITE }
-		if instant then
-			for k, v in pairs(fill) do track[k] = v end
-			for k, v in pairs(spot) do knob[k] = v end
-		else
-			tween(track, fill)
-			tween(knob, spot)
+	if asCheckbox then
+		text(card, name, 38, 0, w - 48, 36, 13)
+		local draw = checkbox(card)
+		function paint(instant) draw(store[name], instant) end
+	else
+		local label = text(card, name, 10, 0, w - 54, 42, 13)
+		label.TextWrapped = true
+		local track = box(card, w - 40, 12, 32, 18, WHITE, 0.85, 9)
+		local knob = box(track, 3, 3, 12, 12, WHITE, 0, 6)
+		function paint(instant)
+			local on = store[name]
+			local fill = { BackgroundTransparency = on and 0.05 or 0.85 }
+			local spot = { Position = UDim2.fromOffset(on and 17 or 3, 3), BackgroundColor3 = on and BASE or WHITE }
+			if instant then
+				for k, v in pairs(fill) do track[k] = v end
+				for k, v in pairs(spot) do knob[k] = v end
+			else
+				tween(track, fill)
+				tween(knob, spot)
+			end
 		end
 	end
 	table.insert(repaints, paint)
@@ -1048,27 +1092,38 @@ local function makeTab(name)
 		header.BackgroundTransparency = 0.96
 		text(header, o.Name, 12, 0, 300, 40, 13)
 		local arrow = chevron(header, 474, 13, 14, GREY)
+		local listHeight = math.min(150, #o.Options * 40 + 4)
 		local holder = make("CanvasGroup", { Position = UDim2.fromOffset(0, 46), Size = UDim2.fromOffset(499, 0) }, frame)
 		local fade = make("UIGradient", { Rotation = 90 }, holder)
-		local list = make("ScrollingFrame", { Size = UDim2.fromOffset(499, 150), ScrollBarThickness = 3,
-			CanvasSize = UDim2.fromOffset(0, #o.Options * 46) }, holder)
-		local selected = {}
+		local list = make("ScrollingFrame", { Size = UDim2.fromOffset(499, listHeight), ScrollBarThickness = 3,
+			ScrollBarImageColor3 = WHITE, ScrollBarImageTransparency = 0.5, ScrollingDirection = Enum.ScrollingDirection.Y,
+			CanvasSize = UDim2.fromOffset(0, #o.Options * 40 + 4) }, holder)
+		local selected, rows = {}, {}
 		for i, option in ipairs(o.Options) do
-			local _, set = toggleCard(list, option, 6, (i - 1) * 46 + 2, 483, selected, function() run(o.Callback, selected) end)
+			local card, set = toggleCard(list, option, 0, 0, 483, selected, function() run(o.Callback, selected) end, true)
+			card.AnchorPoint, card.Position = Vector2.new(0.5, 0.5), UDim2.fromOffset(247, (i - 1) * 40 + 20)
+			rows[i] = make("UIScale", {}, card)
 			registry[name .. "/" .. o.Name .. "/" .. option] = registry[option]
 			registry[option] = nil
 			if o.Default and table.find(o.Default, option) then set(true, true) end
 		end
-		watchScroll(list, 150, function(_, top, bottom)
-			fade.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, top), NumberSequenceKeypoint.new(0.27, 0),
-				NumberSequenceKeypoint.new(0.73, 0), NumberSequenceKeypoint.new(1, bottom) })
+		local depth = math.min(0.45, 40 / listHeight)
+		watchScroll(list, listHeight, function(offset, top, bottom)
+			fade.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, top), NumberSequenceKeypoint.new(depth, 0),
+				NumberSequenceKeypoint.new(1 - depth, 0), NumberSequenceKeypoint.new(1, bottom) })
+			for i, scale in ipairs(rows) do
+				local middle = (i - 1) * 40 + 20 - offset
+				local near = top * (1 - math.clamp(middle / 70, 0, 1))
+				local far = bottom * (1 - math.clamp((listHeight - middle) / 70, 0, 1))
+				scale.Scale = 1 - 0.03 * math.max(near, far)
+			end
 		end)
 		local opened = false
 		local function flip()
 			opened = not opened
-			item.height = opened and 196 or 40
+			item.height = opened and 46 + listHeight or 40
 			tween(arrow, { Rotation = opened and 90 or 0 }, 0.35)
-			tween(holder, { Size = UDim2.fromOffset(499, opened and 150 or 0) }, 0.35)
+			tween(holder, { Size = UDim2.fromOffset(499, opened and listHeight or 0) }, 0.35)
 			tween(frame, { Size = UDim2.fromOffset(499, item.height) }, 0.35)
 			reflow()
 		end
@@ -1080,7 +1135,7 @@ local function makeTab(name)
 		for i, option in ipairs(o.Options) do
 			mark(option, header, function()
 				expand()
-				list.CanvasPosition = Vector2.new(0, (i - 1) * 46 * QUALITY)
+				list.CanvasPosition = Vector2.new(0, (i - 1) * 40 * QUALITY)
 			end, o.Name)
 		end
 		return { Selected = selected }
