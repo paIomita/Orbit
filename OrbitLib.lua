@@ -1098,11 +1098,12 @@ local function makeTab(name)
 		local list = make("ScrollingFrame", { Size = UDim2.fromOffset(499, listHeight), ScrollBarThickness = 3,
 			ScrollBarImageColor3 = WHITE, ScrollBarImageTransparency = 0.5, ScrollingDirection = Enum.ScrollingDirection.Y,
 			CanvasSize = UDim2.fromOffset(0, #o.Options * 40 + 4) }, holder)
-		local selected, rows = {}, {}
+		local selected, rows, setters = {}, {}, {}
 		for i, option in ipairs(o.Options) do
 			local card, set = toggleCard(list, option, 0, 0, 483, selected, function() run(o.Callback, selected) end, true)
 			card.AnchorPoint, card.Position = Vector2.new(0.5, 0.5), UDim2.fromOffset(247, (i - 1) * 40 + 20)
 			rows[i] = make("UIScale", {}, card)
+			setters[option] = set
 			registry[name .. "/" .. o.Name .. "/" .. option] = registry[option]
 			registry[option] = nil
 			if o.Default and table.find(o.Default, option) then set(true, true) end
@@ -1138,7 +1139,9 @@ local function makeTab(name)
 				list.CanvasPosition = Vector2.new(0, (i - 1) * 40 * QUALITY)
 			end, o.Name)
 		end
-		return { Selected = selected }
+		return { Selected = selected, SetSelected = function(map)
+			for option, set in pairs(setters) do set(map[option] == true, true) end
+		end }
 	end
 	return Tab
 end
