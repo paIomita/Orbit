@@ -606,6 +606,7 @@ local function heading(page, title, sub)
 	text(page, title, 30, 2, 300, 28, 22, WHITE, Enum.Font.BuilderSansBold)
 	text(page, sub, 30, 30, 400, 18, 14, GREY)
 end
+local repaints = {}
 local function toggleCard(page, name, x, y, w, store, onChange)
 	local card = button(page, "", x, y, w, 42)
 	card.BackgroundTransparency = 0.96
@@ -615,11 +616,23 @@ local function toggleCard(page, name, x, y, w, store, onChange)
 	local track = box(card, w - 40, 12, 32, 18, WHITE, 0.85, 9)
 	local knob = box(track, 3, 3, 12, 12, WHITE, 0, 6)
 	store[name] = false
+	local function paint(instant)
+		local on = store[name]
+		local fill = { BackgroundTransparency = on and 0.05 or 0.85 }
+		local spot = { Position = UDim2.fromOffset(on and 17 or 3, 3), BackgroundColor3 = on and BASE or WHITE }
+		if instant then
+			for k, v in pairs(fill) do track[k] = v end
+			for k, v in pairs(spot) do knob[k] = v end
+		else
+			tween(track, fill)
+			tween(knob, spot)
+		end
+	end
+	table.insert(repaints, paint)
 	local function set(on, quiet)
 		local changed = store[name] ~= on
 		store[name] = on
-		tween(track, { BackgroundTransparency = on and 0.05 or 0.85 })
-		tween(knob, { Position = UDim2.fromOffset(on and 17 or 3, 3), BackgroundColor3 = on and BASE or WHITE })
+		paint()
 		if onChange then onChange(on) end
 		if changed and not quiet then note(name .. (on and " enabled" or " disabled")) end
 	end
@@ -1424,6 +1437,7 @@ local tilt, tiltSpeed = Vector2.zero, Vector2.zero
 RunService:BindToRenderStep("GridPanel", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	if not ready then
 		ready = true
+		for _, paint in ipairs(repaints) do paint(true) end
 		snapshot()
 		applyFade(0)
 	end
@@ -1433,6 +1447,9 @@ RunService:BindToRenderStep("GridPanel", Enum.RenderPriority.Camera.Value + 1, f
 	if alpha ~= target then
 		alpha = target > alpha and math.min(1, alpha + dt / 0.35) or math.max(0, alpha - dt / 0.35)
 		applyFade(alpha)
+		if alpha == 1 then
+			for _, paint in ipairs(repaints) do paint() end
+		end
 		if alpha == 0 then
 			if closing then cleanup() return end
 			gui.Enabled, dimGui.Enabled = false, false
