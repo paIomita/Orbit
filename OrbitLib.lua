@@ -182,7 +182,9 @@ local lastPoint = Vector2.zero
 local toggleKey, keyHeld, capturing = config.ToggleKey or Enum.KeyCode.LeftControl, false, false
 local registry = {}
 local current
-local highlight = box(root, 14, 66, 132, 31, WHITE, 0.91, 8)
+local side = make("ScrollingFrame", { Position = UDim2.fromOffset(0, 62), Size = UDim2.fromOffset(160, 322),
+	CanvasSize = UDim2.new(), ScrollBarThickness = 0, ScrollingDirection = Enum.ScrollingDirection.Y }, root)
+local highlight = box(side, 14, 0, 132, 30, WHITE, 0.91, 8)
 local fading
 local function gather(container, list)
 	local function add(o, property) table.insert(list, { o, property, o[property] }) end
@@ -227,11 +229,10 @@ local GROUPS, PARENT, restore = {}, {}, {}
 local ORDER = {}
 local open, hovered = {}, nil
 local chevrons, guides = {}, {}
-local hover = box(root, 14, 62, 132, 30, WHITE, 1, 8)
-highlight.Position, highlight.Size = UDim2.fromOffset(14, 62), UDim2.fromOffset(132, 30)
+local hover = box(side, 14, 0, 132, 30, WHITE, 1, 8)
 
 local function layout()
-	local spots, y = {}, 62
+	local spots, y = {}, 0
 	for _, name in ipairs(ORDER) do
 		if PARENT[name] then
 			if open[PARENT[name]] then
@@ -243,13 +244,14 @@ local function layout()
 			y += 33
 		end
 	end
-	return spots
+	return spots, y
 end
 local function place(surface, spot, duration)
 	tween(surface, { Position = UDim2.fromOffset(spot.x, spot.y), Size = UDim2.fromOffset(spot.w, spot.h) }, duration)
 end
 local function relayout()
-	local spots = layout()
+	local spots, height = layout()
+	side.CanvasSize = UDim2.fromOffset(0, height)
 	for name, tab in pairs(tabs) do
 		if spots[name] then
 			tween(tab.button, { Position = UDim2.fromOffset(spots[name].x, spots[name].y) }, 0.3)
@@ -257,7 +259,7 @@ local function relayout()
 		tab.paint((name == current or name == hovered) and WHITE or GREY)
 	end
 	for group, line in pairs(guides) do
-		tween(line, { Position = UDim2.fromOffset(31, spots[group].y + 33),
+		tween(line, { Position = UDim2.fromOffset(31, spots[group].y + 33), Size = UDim2.fromOffset(2, #GROUPS[group] * 29 - 4),
 			BackgroundTransparency = open[group] and 0.91 or 1 }, 0.3)
 	end
 	place(highlight, spots[current] or spots[PARENT[current]], 0.35)
@@ -306,6 +308,11 @@ local function toggleGroup(group)
 		end
 	end
 	relayout()
+	if opening then
+		local bottom = spots[group].y + 30 + #GROUPS[group] * 29
+		local offset = math.clamp(side.CanvasPosition.Y / QUALITY, math.max(0, bottom - 322), spots[group].y)
+		tween(side, { CanvasPosition = Vector2.new(0, offset * QUALITY) }, 0.3)
+	end
 end
 
 local function addTab(name, parent, image)
@@ -315,14 +322,14 @@ local function addTab(name, parent, image)
 		if not GROUPS[parent] then
 			GROUPS[parent], open[parent] = {}, false
 			chevrons[parent] = chevron(tabs[parent].button, 72, 8, 14, GREY)
-			guides[parent] = box(root, 31, 0, 2, 54, WHITE, 1)
+			guides[parent] = box(side, 31, 0, 2, 54, WHITE, 1)
 		end
 		table.insert(GROUPS[parent], name)
 		table.insert(ORDER, table.find(ORDER, parent) + #GROUPS[parent], name)
 	elseif not table.find(ORDER, name) then
 		table.insert(ORDER, name)
 	end
-	local tab = button(root, name, parent and 40 or 14, 62, parent and 106 or 132, parent and 27 or 30)
+	local tab = button(side, name, parent and 40 or 14, 0, parent and 106 or 132, parent and 27 or 30)
 	tab.TextSize, tab.TextXAlignment = parent and 13 or 14, Enum.TextXAlignment.Left
 	local padding = (parent or not image) and 12 or 38
 	make("UIPadding", { PaddingLeft = UDim.new(0, padding) }, tab)
