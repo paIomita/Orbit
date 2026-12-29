@@ -1,4 +1,3 @@
--- UI library
 local Library = {}
 
 function Library:CreateWindow(config)
@@ -17,7 +16,7 @@ local env = getgenv and getgenv() or _G
 local ID = "UI_" .. (config.Title or "UI")
 if env[ID] then pcall(env[ID]) end
 local scriptStart = os.clock()
-local QUALITY = 2 -- canvas resolution, matched to the panel's on-screen size every frame
+local QUALITY = 2
 local function asset(value)
 	return type(value) == "number" and "rbxassetid://" .. value or value
 end
@@ -73,8 +72,6 @@ end
 local root = box(gui, 0, 0, WIDTH, HEIGHT, WHITE, 1)
 local rootScale = make("UIScale", { Scale = QUALITY }, root)
 
--- solid background, faint arcs and a soft glow, all kept off the sidebar
--- a CanvasGroup clips to its rounded corners, so nothing leaks past them
 local background = make("CanvasGroup", { Size = UDim2.fromOffset(WIDTH, HEIGHT), BackgroundColor3 = BASE,
 	BackgroundTransparency = 0, GroupTransparency = 0.06, ZIndex = 0 }, root)
 make("UICorner", { CornerRadius = UDim.new(0, 14) }, background)
@@ -92,14 +89,12 @@ for i = 1, 10 do
 end
 local glowAt = Vector2.new(280, 216)
 
--- sidebar
 local outline = box(root, 1, 1, WIDTH - 2, HEIGHT - 2, WHITE, 1, 13)
 make("UIStroke", { Color = WHITE, Transparency = 0.9, Thickness = 1.5 }, outline)
 box(root, 160, 0, 2, HEIGHT, WHITE, 0.93)
--- shimmering title, spaced out and centred over the buttons
 local SHIMMER_TIME, SHIMMER_PAUSE = 1.8, 0.3
 local BASE_LETTER, SHINE_LETTER = Color3.fromRGB(150, 150, 155), Color3.fromRGB(235, 235, 240)
-local titleRow = box(root, 14, 16, 132, 32, WHITE, 1) -- same x and width as the buttons
+local titleRow = box(root, 14, 16, 132, 32, WHITE, 1)
 make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder,
 	HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center,
 	Padding = UDim.new(0, 2) }, titleRow)
@@ -127,7 +122,6 @@ local function updateShimmer()
 end
 
 box(root, 14, 388, 132, 2, WHITE, 0.93)
--- footer: letters that change slide up and out while the new ones slide in from below
 local setFooter, makeSwapper
 do
 	local TextService = game:GetService("TextService")
@@ -160,7 +154,7 @@ do
 			local character, old = letters[i], slots[i]
 			local at = x + width(prefix) * textSize / 14
 			if character and old and old.Text == character then
-				move(old, { Position = UDim2.fromOffset(at, 0), TextTransparency = 0 }, 0) -- unchanged letters only glide
+				move(old, { Position = UDim2.fromOffset(at, 0), TextTransparency = 0 }, 0)
 			else
 				local wait = changed * 0.04
 				changed += 1
@@ -184,12 +178,11 @@ end
 
 local pages, tabs = {}, {}
 local dragging
-local lastPoint = Vector2.zero -- mouse position on the panel
+local lastPoint = Vector2.zero
 local toggleKey, keyHeld, capturing = config.ToggleKey or Enum.KeyCode.LeftControl, false, false
-local registry = {} -- every setting a preset can save
-local current -- the first tab you create
+local registry = {}
+local current
 local highlight = box(root, 14, 66, 132, 31, WHITE, 0.91, 8)
--- page fade: the old page fades out, then the new one fades in
 local fading
 local function gather(container, list)
 	local function add(o, property) table.insert(list, { o, property, o[property] }) end
@@ -230,9 +223,8 @@ local function stepFade(dt)
 	end
 end
 
--- sidebar: one hover surface glides between buttons, Combat folds open
 local GROUPS, PARENT, restore = {}, {}, {}
-local ORDER = {} -- tabs appear in the order you create them
+local ORDER = {}
 local open, hovered = {}, nil
 local chevrons, guides = {}, {}
 local hover = box(root, 14, 62, 132, 30, WHITE, 1, 8)
@@ -268,7 +260,6 @@ local function relayout()
 		tween(line, { Position = UDim2.fromOffset(31, spots[group].y + 33),
 			BackgroundTransparency = open[group] and 0.91 or 1 }, 0.3)
 	end
-	-- a folded sub-page keeps its group lit
 	place(highlight, spots[current] or spots[PARENT[current]], 0.35)
 end
 local function show(name)
@@ -283,13 +274,11 @@ local function show(name)
 	end
 end
 
--- true when the sliding highlight is already on this button
 local function isActive(name)
 	return name == current or (PARENT[current] == name and not open[name])
 end
 
 local function toggleGroup(group)
-	-- only one group stays open, so the list always fits above the preset line
 	local opening = not open[group]
 	local changed = {}
 	for other in pairs(GROUPS) do
@@ -377,7 +366,6 @@ local function addTab(name, parent, image)
 end
 local Options = {}
 
--- console: messages are kept, so a console placed later still shows them
 local history, listeners = {}, {}
 local function note(message)
 	local entry = os.date("%H:%M:%S") .. "  " .. message
@@ -428,7 +416,6 @@ local function toggleCard(page, name, x, y, w, store, onChange)
 	card.Activated:Connect(function() set(not store[name]) end)
 	return card, set
 end
--- reports how far a list is scrolled, in layout pixels, whenever that changes
 local function watchScroll(scroll, viewHeight, update)
 	local marker = box(scroll, 0, 0, 0, 0, WHITE, 1)
 	local function refresh()
@@ -441,7 +428,6 @@ local function watchScroll(scroll, viewHeight, update)
 	refresh()
 end
 
--- a scrolling page whose top and bottom edges fade while there is more to see
 local function scrollPage(page, canvasHeight, noFade)
 	local scroll = make("ScrollingFrame", { Size = UDim2.fromOffset(547, 372), CanvasSize = UDim2.fromOffset(0, canvasHeight),
 		ScrollBarThickness = 3, ScrollBarImageColor3 = WHITE, ScrollBarImageTransparency = 0.6,
@@ -463,7 +449,6 @@ local function scrollPage(page, canvasHeight, noFade)
 	return scroll
 end
 
--- profile and uptime pieces
 local center = Enum.TextXAlignment.Center
 local function buildProfile(home)
 	local pfp = make("ImageLabel", { Position = UDim2.fromOffset(225, 14), Size = UDim2.fromOffset(110, 110),
@@ -475,11 +460,10 @@ local function buildProfile(home)
 	text(home, "@" .. player.Name, 0, 176, 559, 22, 16, GREY, nil, center)
 end
 local timers = {}
--- digits on wheels that slide to their new value, up when counting up and down when counting down
 local function odometer(parent, w, h)
 	local TextService = game:GetService("TextService")
 	local holder = make("CanvasGroup", { Size = UDim2.fromOffset(w, h) }, parent)
-	local shape, wheels = nil, {} -- wheels are listed from left to right
+	local shape, wheels = nil, {}
 	local function width(character)
 		return TextService:GetTextSize(character, 28, Enum.Font.BuilderSans, Vector2.new(200, 50)).X
 	end
@@ -495,7 +479,6 @@ local function odometer(parent, w, h)
 			if character == "0" then
 				local cell = box(holder, x, (h - 32) / 2, size, 32, WHITE, 1)
 				cell.ClipsDescendants = true
-				-- three sets of 0-9, so a wheel can roll past 9 or 0 without jumping back
 				local wheel = box(cell, 0, 0, size, 960, WHITE, 1)
 				for row = 0, 29 do
 					text(wheel, tostring(row % 10), 0, row * 32, size, 32, 28, WHITE, nil, center)
@@ -506,7 +489,6 @@ local function odometer(parent, w, h)
 			end
 			x += size
 		end
-		-- keep what each digit was showing, matched from the right, so a new digit does not restart the rest
 		for back = 0, math.min(#old, #wheels) - 1 do
 			local from, to = old[#old - back], wheels[#wheels - back]
 			to.digit = from.digit
@@ -520,7 +502,6 @@ local function odometer(parent, w, h)
 			local digit = tonumber(value:sub(wheel.at, wheel.at))
 			if digit ~= wheel.digit then
 				wheel.digit = digit
-				-- move to the matching row in the set that has room in the direction of travel
 				local row = -wheel.frame.Position.Y.Offset / 32
 				row = (down and 20 or 10) + row % 10
 				wheel.frame.Position = UDim2.fromOffset(0, math.floor(-row * 32 + 0.5))
@@ -542,8 +523,6 @@ local function format(seconds)
 	return string.format("%dh %02dm %02ds", seconds // 3600, seconds // 60 % 60, seconds % 60)
 end
 
--- keybind and presets pieces
--- a circle that grows from where you click and fades away
 local function addRipple(b)
 	local clip = make("CanvasGroup", { Size = UDim2.fromScale(1, 1) }, b)
 	make("UICorner", { CornerRadius = UDim.new(0, 10) }, clip)
@@ -585,7 +564,7 @@ local function buildKeybind(page)
 	setKey(toggleKey)
 end
 
-local searchIndex = {} -- everything the search bar can jump to, besides the tabs
+local searchIndex = {}
 local function makeTab(name)
 	local scroll = scrollPage(pages[name], 372, true)
 	local items = {}
@@ -618,20 +597,17 @@ local function makeTab(name)
 		if callback then task.spawn(callback, value) end
 	end
 
-	-- ready-made pieces: the builder draws at fixed positions, so shift it into its slot
 	local function piece(build, top, height)
 		build(box(add(height), -30, -top, 559, top + height, WHITE, 1))
 	end
 
-	-- label: text or a function returning it. target: what lights up. reveal: opens whatever hides it
-	local function mark(label, target, reveal, under)
-		table.insert(searchIndex, { label = label, tab = name, under = under, scroll = scroll, target = target, reveal = reveal })
+	local function mark(label, target, reveal, under, kind)
+		table.insert(searchIndex, { label = label, tab = name, under = under, scroll = scroll, target = target, reveal = reveal, kind = kind })
 	end
 	local function lastFrame() return items[#items].frame end
 
 	local Tab = {}
 	function Tab:CreateProfile() piece(buildProfile, 14, 184) mark("Profile", lastFrame()) end
-	-- Source: function returning seconds. Countdown: seconds to count down from. Neither: counts up.
 	function Tab:CreateTimer(o)
 		local frame = add(88, true)
 		mark(o.Title or "Timer", frame)
@@ -645,8 +621,8 @@ local function makeTab(name)
 			local label = text(pill, "", 0, 0, 245, 62, 28, WHITE, nil, center)
 			display = function(value) label.Text = value end
 		end
-		local intro -- when the first value arrived
-		local shownStep -- last step drawn while sliding up to that value
+		local intro
+		local shownStep
 		local elapsed, since, finished = 0, os.clock(), false
 		local function passed() return elapsed + (since and os.clock() - since or 0) end
 		table.insert(timers, function()
@@ -670,7 +646,6 @@ local function makeTab(name)
 				local length = o.Duration or 2.5
 				counting = time < length
 				if counting then
-					-- sliding digits need a moment to move, so they step instead of changing every frame
 					if o.Animation == "Slide" then
 						local step = time // 0.09
 						if step == shownStep then return end
@@ -688,7 +663,7 @@ local function makeTab(name)
 			Reset = function() elapsed, since, finished = 0, since and os.clock(), false end,
 		}
 	end
-	function Tab:CreateKeybind() piece(buildKeybind, 58, 42) mark("Toggle key", lastFrame()) end
+	function Tab:CreateKeybind() piece(buildKeybind, 58, 42) mark("Toggle key", keyButtons[#keyButtons], nil, nil, "press") end
 	function Tab:CreateConsole() piece(buildConsole, 58, 310) mark("Console", lastFrame()) end
 	function Tab:CreateSubTab(sub)
 		addTab(sub, name)
@@ -697,7 +672,7 @@ local function makeTab(name)
 	function Tab:CreateSection(title)
 		local frame = add(20)
 		text(frame, title, 0, 0, 499, 20, 14, GREY)
-		mark(title, frame)
+		mark(title, frame, nil, nil, "section")
 	end
 	function Tab:CreateToggle(o)
 		local frame = add(42, true)
@@ -719,11 +694,10 @@ local function makeTab(name)
 	end
 	local function searchableButton(parent, o, x, w)
 		local api, b = newButton(parent, o, x, w)
-		mark(function() return b.Text end, b)
+		mark(function() return b.Text end, b, nil, nil, "press")
 		return api
 	end
 	function Tab:CreateButton(o) return searchableButton(add(36), o, 0, 499) end
-	-- a row split into equal columns, filled from left to right
 	function Tab:CreateRow(columns)
 		local frame, used = add(36), 0
 		local w = (499 - (columns - 1) * 8) / columns
@@ -735,7 +709,6 @@ local function makeTab(name)
 		end
 		return Row
 	end
-	-- "<  name  >" picker
 	function Tab:CreateSelector(o)
 		local frame = add(36)
 		local options, index = o.Options or {}, 1
@@ -764,7 +737,7 @@ local function makeTab(name)
 	function Tab:CreateTextbox(o)
 		local height = o.Height or 34
 		local frame = box(add(height), 0, 0, 499, height, WHITE, 0.95, 8)
-		mark(o.Name or "Textbox", frame)
+		mark(o.Name or "Textbox", frame, nil, nil, "press")
 		local view = make("ScrollingFrame", { Size = UDim2.fromOffset(499, height), CanvasSize = UDim2.new(),
 			ScrollBarThickness = o.Multiline and 3 or 0, ScrollBarImageColor3 = WHITE, ScrollBarImageTransparency = 0.6,
 			ScrollingDirection = Enum.ScrollingDirection.Y }, frame)
@@ -821,7 +794,6 @@ local function makeTab(name)
 		mark(o.Name, frame)
 		return { Set = set }
 	end
-	-- a multi-select list that slides open, with faded edges
 	function Tab:CreateDropdown(o)
 		local frame, item = add(40)
 		local header = button(frame, "", 0, 0, 499, 40)
@@ -874,7 +846,6 @@ function Window:CreateTab(name, image)
 	return makeTab(name)
 end
 function Window:Log(message) note(message) end
--- every toggle, slider and dropdown value, plus the toggle key
 function Window:GetConfig()
 	local data = { key = toggleKey.Name, values = {} }
 	for name, entry in pairs(registry) do data.values[name] = entry.get() end
@@ -891,11 +862,9 @@ end
 function Window:SetFooter(value) setFooter(value) end
 function Window:OnClose(callback) table.insert(restore, callback) end
 
--- show, hide, close with fades
 local blur = Instance.new("BlurEffect")
 blur.Name, blur.Size, blur.Parent = "UIBlur", 0, game:GetService("Lighting")
 
--- darkens the game behind the panel without darkening the panel itself
 local dimPart = Instance.new("Part")
 dimPart.Anchored, dimPart.Transparency = true, 1
 dimPart.CanCollide, dimPart.CanTouch, dimPart.CanQuery, dimPart.CastShadow = false, false, false, false
@@ -905,7 +874,6 @@ local dimGui = make("SurfaceGui", { Adornee = dimPart, Face = Enum.NormalId.Fron
 local dim = box(dimGui, 0, 0, 0, 0, Color3.new(0, 0, 0), 1)
 dim.Size = UDim2.fromScale(1, 1)
 
--- topbar button: a clone of Roblox's own, so its spacing matches
 local hud, topButton
 local REST, HOVER = Color3.fromRGB(18, 18, 21), Color3.fromRGB(34, 35, 41)
 pcall(function()
@@ -927,7 +895,6 @@ pcall(function()
 	topButton = clone
 end)
 if not topButton then
-	-- fallback for places where CoreGui cannot be reached, such as Studio
 	hud = make("ScreenGui", { Name = ID, ResetOnSpawn = false, IgnoreGuiInset = true }, playerGui)
 	topButton = make("ImageButton", { Position = UDim2.fromOffset(116, 11), Size = UDim2.fromOffset(44, 44) }, hud)
 	make("UICorner", { CornerRadius = UDim.new(1, 0) }, topButton)
@@ -968,7 +935,6 @@ end
 local function toggle() setVisible(target == 0) end
 topButton.Activated:Connect(toggle)
 
--- Right Ctrl: listens for the press and also checks every frame, in case the game swallows the event
 local function keyPressed()
 	if keyHeld or capturing then return end
 	keyHeld = true
@@ -978,11 +944,20 @@ local keyConnection = UIS.InputBegan:Connect(function(input)
 	if input.KeyCode == toggleKey then keyPressed() end
 end)
 
--- search bar: jumps to any tab or control
 do
 	local searchKey = config.SearchKey
 	if searchKey == nil then searchKey = Enum.KeyCode.Tab end
 	local overlay, field, move, choose
+
+	local function flash(parent, props)
+		local frame = make("Frame", { BackgroundColor3 = WHITE, BackgroundTransparency = 0.75, ZIndex = 8 }, parent)
+		for k, v in pairs(props) do frame[k] = v end
+		make("UICorner", { CornerRadius = UDim.new(0, 8) }, frame)
+		local fade = TweenService:Create(frame, TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+			{ BackgroundTransparency = 1 })
+		fade.Completed:Connect(function() frame:Destroy() end)
+		fade:Play()
+	end
 
 	local function goTo(entry)
 		closeSearch()
@@ -991,22 +966,24 @@ do
 		local parent = PARENT[name]
 		if parent and not open[parent] then toggleGroup(parent) end
 		show(name)
-		if not entry.target then return end
+		if not entry.target then
+			if GROUPS[entry.tab] and not open[entry.tab] then toggleGroup(entry.tab) end
+			task.delay(0.4, function()
+				local spot = layout()[entry.tab]
+				if spot and not closing then
+					flash(root, { Position = UDim2.fromOffset(spot.x, spot.y), Size = UDim2.fromOffset(spot.w, spot.h) })
+				end
+			end)
+			return
+		end
 		if entry.reveal then entry.reveal() end
-		-- wait for the page to fade in and the layout to settle
 		task.delay(0.45, function()
 			local target, scroll = entry.target, entry.scroll
 			if current ~= name or not target.Parent then return end
 			local y = (target.AbsolutePosition.Y - scroll.AbsolutePosition.Y + scroll.CanvasPosition.Y) / QUALITY
 			local lowest = math.max(0, scroll.CanvasSize.Y.Offset - 372)
 			tween(scroll, { CanvasPosition = Vector2.new(0, math.clamp(y - 40, 0, lowest) * QUALITY) }, 0.35)
-			local flash = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE,
-				BackgroundTransparency = 0.75, ZIndex = 8 }, target)
-			make("UICorner", { CornerRadius = UDim.new(0, 10) }, flash)
-			local fade = TweenService:Create(flash, TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-				{ BackgroundTransparency = 1 })
-			fade.Completed:Connect(function() flash:Destroy() end)
-			fade:Play()
+			if entry.kind == "press" then flash(target, { Size = UDim2.fromScale(1, 1) }) end
 		end)
 	end
 
@@ -1025,8 +1002,10 @@ do
 		end
 		for _, tabName in ipairs(ORDER) do consider({ tab = tabName }, tabName, path(tabName)) end
 		for _, entry in ipairs(searchIndex) do
-			local label = type(entry.label) == "function" and entry.label() or entry.label
-			consider(entry, label, path(entry.tab) .. (entry.under and " › " .. entry.under or ""))
+			if query ~= "" or entry.kind == "section" then
+				local label = type(entry.label) == "function" and entry.label() or entry.label
+				consider(entry, label, path(entry.tab) .. (entry.under and " › " .. entry.under or ""))
+			end
 		end
 		table.sort(found, function(a, b)
 			if query ~= "" and a.score ~= b.score then return a.score < b.score end
@@ -1037,9 +1016,13 @@ do
 
 	closeSearch = function()
 		if not overlay then return end
-		local old = overlay
+		local old, box_, zoom = overlay, field, overlay:FindFirstChild("Panel"):FindFirstChildOfClass("UIScale")
 		overlay, field, move, choose = nil, nil, nil, nil
-		old:Destroy()
+		box_.TextEditable = false
+		box_:ReleaseFocus()
+		tween(old, { GroupTransparency = 1 }, 0.2)
+		tween(zoom, { Scale = 0.96 }, 0.2)
+		task.delay(0.2, function() old:Destroy() end)
 	end
 
 	local function openSearch()
@@ -1050,24 +1033,22 @@ do
 		make("UICorner", { CornerRadius = UDim.new(0, 14) }, scrim)
 		scrim.Activated:Connect(function() closeSearch() end)
 
-		local panel = make("TextButton", { Text = "", Position = UDim2.fromOffset(WIDTH / 2, 40),
+		local panel = make("TextButton", { Name = "Panel", Text = "", Position = UDim2.fromOffset(WIDTH / 2, 40),
 			AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(440, 340), BackgroundColor3 = BASE,
 			BackgroundTransparency = 0, ZIndex = 3 }, overlay)
 		make("UICorner", { CornerRadius = UDim.new(0, 14) }, panel)
-		make("UIStroke", { Color = WHITE, Transparency = 0.86, Thickness = 1.5,
-			ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, panel)
 		local zoom = make("UIScale", { Scale = 0.96 }, panel)
 
 		local bar = box(panel, 12, 12, 416, 42, WHITE, 0.95, 10)
-		field = make("TextBox", { Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(350, 42), Text = "",
+		field = make("TextBox", { Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(388, 42), Text = "",
 			PlaceholderText = "Search tabs and settings...", PlaceholderColor3 = GREY, TextColor3 = WHITE, TextSize = 15,
 			Font = Enum.Font.BuilderSans, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false,
 			ClipsDescendants = true }, bar)
-		text(bar, searchKey.Name, 366, 0, 38, 42, 12, GREY, nil, Enum.TextXAlignment.Right)
-		box(panel, 12, 64, 416, 2, WHITE, 0.93)
-		local list = make("ScrollingFrame", { Position = UDim2.fromOffset(12, 72), Size = UDim2.fromOffset(416, 256),
+		local holder = make("CanvasGroup", { Position = UDim2.fromOffset(12, 68), Size = UDim2.fromOffset(416, 256) }, panel)
+		local fade = make("UIGradient", { Rotation = 90 }, holder)
+		local list = make("ScrollingFrame", { Size = UDim2.fromOffset(416, 256),
 			CanvasSize = UDim2.new(), ScrollBarThickness = 3, ScrollBarImageColor3 = WHITE,
-			ScrollBarImageTransparency = 0.6, ScrollingDirection = Enum.ScrollingDirection.Y }, panel)
+			ScrollBarImageTransparency = 0.6, ScrollingDirection = Enum.ScrollingDirection.Y }, holder)
 
 		local results, rows, selected = {}, {}, 1
 		local function select(index, follow)
@@ -1082,15 +1063,34 @@ do
 				list.CanvasPosition = Vector2.new(0, offset * QUALITY)
 			end
 		end
+		local function shade()
+			local offset = list.CanvasPosition.Y / QUALITY
+			local range = #rows * 48 - 256
+			local top = math.clamp(offset / 20, 0, 1)
+			local bottom = math.clamp((range - offset) / 20, 0, 1)
+			fade.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, top), NumberSequenceKeypoint.new(0.16, 0),
+				NumberSequenceKeypoint.new(0.84, 0), NumberSequenceKeypoint.new(1, bottom) })
+			for i, row in ipairs(rows) do
+				local center = (i - 1) * 48 + 23 - offset
+				local near = top * (1 - math.clamp(center / 70, 0, 1))
+				local far = bottom * (1 - math.clamp((256 - center) / 70, 0, 1))
+				row:FindFirstChildOfClass("UIScale").Scale = 1 - 0.03 * math.max(near, far)
+			end
+		end
+		list:GetPropertyChangedSignal("CanvasPosition"):Connect(shade)
 		local function draw()
 			for _, child in ipairs(list:GetChildren()) do child:Destroy() end
 			results, rows = find(field.Text), {}
 			for i, result in ipairs(results) do
-				local row = button(list, "", 0, (i - 1) * 48, 408, 46)
+				local row = button(list, "", 204, (i - 1) * 48 + 23, 408, 46)
+				row.AnchorPoint = Vector2.new(0.5, 0.5)
+				make("UIScale", {}, row)
 				text(row, result.label, 12, 5, 384, 20, 15)
 				text(row, result.where, 12, 25, 384, 16, 12, GREY)
 				row.MouseEnter:Connect(function() select(i) end)
-				row.Activated:Connect(function() goTo(result.entry) end)
+				row.Activated:Connect(function()
+					if overlay then goTo(result.entry) end
+				end)
 				rows[i] = row
 			end
 			if #results == 0 then
@@ -1099,6 +1099,7 @@ do
 			list.CanvasSize = UDim2.fromOffset(0, #results * 48)
 			list.CanvasPosition = Vector2.zero
 			select(1)
+			shade()
 		end
 		move = function(direction) select(selected + direction, true) end
 		choose = function()
@@ -1182,7 +1183,7 @@ end)
 local ready = false
 task.defer(function() note("Press " .. toggleKey.Name .. " to show or hide the UI") end)
 
-local MAX_TILT = config.Tilt or 1.5 -- degrees
+local MAX_TILT = config.Tilt or 1.5
 local tilt, tiltSpeed = Vector2.zero, Vector2.zero
 
 RunService:BindToRenderStep("GridPanel", Enum.RenderPriority.Camera.Value + 1, function(dt)
@@ -1210,7 +1211,6 @@ RunService:BindToRenderStep("GridPanel", Enum.RenderPriority.Camera.Value + 1, f
 	local width = math.min(viewHeight * screen.X / screen.Y * 0.6, viewHeight * 0.65 * WIDTH / HEIGHT)
 	local size = Vector3.new(width, width * HEIGHT / WIDTH, 0.05)
 
-	-- a canvas much bigger than it looks on screen makes fine detail flicker while tilting
 	local onScreen = width / (viewHeight * screen.X / screen.Y) * screen.X
 	local wanted = math.clamp(math.floor(onScreen * 1.15 / WIDTH * 20 + 0.5) / 20, 1, 2)
 	if wanted ~= QUALITY then
@@ -1230,7 +1230,6 @@ RunService:BindToRenderStep("GridPanel", Enum.RenderPriority.Camera.Value + 1, f
 	dimPart.Size = Vector3.new(viewHeight * screen.X / screen.Y * 2, viewHeight * 2, 0.05)
 	dimPart.CFrame = camera.CFrame * CFrame.new(0, 0, -(DISTANCE + 2)) * CFrame.Angles(0, math.pi, 0)
 
-	-- where the mouse ray hits the panel, in canvas pixels
 	local ray = camera:ViewportPointToRay(mouse.X, mouse.Y)
 	local origin = cf:PointToObjectSpace(ray.Origin)
 	local direction = cf:VectorToObjectSpace(ray.Direction)
