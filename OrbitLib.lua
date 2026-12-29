@@ -1,5 +1,192 @@
 local Library = {}
 
+local function createIncognito(settings, player, ID)
+	local alias = { name = settings.Name or "Anonymous", user = settings.UserName or "hidden" }
+	local FILE = ID .. "_incognito.txt"
+	local DARK, LIGHT = Color3.fromRGB(28, 29, 34), Color3.fromRGB(215, 215, 222)
+	local enabled, session = false, 0
+	local listeners, targets, connections = {}, {}, {}
+	local originals, overlays, seen = {}, {}, {}
+	local api = { draw = nil }
+
+	local function shape(parent, x, y, w, h, color, z, round)
+		local f = Instance.new("Frame")
+		f.AnchorPoint, f.Position, f.Size = Vector2.new(0.5, 0.5), UDim2.fromScale(x, y), UDim2.fromScale(w, h)
+		f.BackgroundColor3, f.BorderSizePixel, f.ZIndex = color, 0, z
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius, corner.Parent = UDim.new(round, 0), f
+		f.Parent = parent
+		return f
+	end
+	function api.draw(parent, z)
+		local icon = shape(parent, 0.5, 0.5, 1, 1, DARK, z, 0.5)
+		icon.Name = "IncognitoIcon"
+		shape(icon, 0.5, 0.29, 0.36, 0.24, LIGHT, z + 1, 0.25)
+		shape(icon, 0.5, 0.42, 0.68, 0.07, LIGHT, z + 1, 0.5)
+		for _, x in ipairs({ 0.34, 0.66 }) do
+			shape(icon, x, 0.65, 0.24, 0.24, LIGHT, z + 1, 0.5)
+			shape(icon, x, 0.65, 0.14, 0.14, DARK, z + 2, 0.5)
+		end
+		shape(icon, 0.5, 0.62, 0.1, 0.05, LIGHT, z + 1, 0.5)
+		return icon
+	end
+
+	-- change a property but remember the real value
+	local function put(object, property, fake)
+		if object[property] == fake then return end
+		originals[object] = originals[object] or {}
+		originals[object][property] = { real = object[property], fake = fake }
+		object[property] = fake
+	end
+	local function real(object, property)
+		local saved = originals[object] and originals[object][property]
+		if saved and object[property] == saved.fake then return saved.real end
+		return object[property]
+	end
+	local function undo(object, property)
+		local saved = originals[object] and originals[object][property]
+		if not saved then return end
+		originals[object][property] = nil
+		if object[property] == saved.fake then object[property] = saved.real end
+	end
+
+	local function isWord(str, i)
+		return str:sub(i, i):match("[%w_]") ~= nil
+	end
+	local function mask(str)
+		local lower = str:lower()
+		local out, i = {}, 1
+		while i <= #str do
+			local from, to
+			for _, name in ipairs({ player.DisplayName:lower(), player.Name:lower() }) do
+				local s, e = lower:find(name, i, true)
+				while s and (isWord(lower, s - 1) or isWord(lower, e + 1)) do
+					s, e = lower:find(name, s + 1, true)
+				end
+				if s and (not from or s < from or (s == from and e > to)) then from, to = s, e end
+			end
+			if not from then break end
+			table.insert(out, str:sub(i, from - 1))
+			table.insert(out, str:sub(from - 1, from - 1) == "@" and alias.user or alias.name)
+			i = to + 1
+		end
+		table.insert(out, str:sub(i))
+		return table.concat(out)
+	end
+
+	local function connect(signal, callback)
+		table.insert(connections, signal:Connect(callback))
+	end
+	local function watch(root, handle)
+		local function visit(object)
+			if seen[object] then return end
+			seen[object] = true
+			pcall(handle, object)
+		end
+		connect(root.DescendantAdded, visit)
+		for _, object in ipairs(root:GetDescendants()) do visit(object) end
+	end
+
+	-- hive signs, platforms and any other world text
+	local function world(object)
+		if not (object:IsA("TextLabel") or object:IsA("TextButton")) then return end
+		local function update()
+			local masked = mask(object.Text)
+			if masked ~= object.Text then put(object, "Text", masked) end
+		end
+		connect(object:GetPropertyChangedSignal("Text"), update)
+		update()
+	end
+
+	-- one row of the Roblox menu's people list
+	local function refreshRow(left)
+		local names, avatar = left:FindFirstChild("NameContainer"), left:FindFirstChild("Avatar")
+		local display = names and names:FindFirstChild("DisplayName")
+		local user = names and names:FindFirstChild("UserName")
+		if not (user and user:IsA("TextLabel")) then return end
+		local image = avatar and avatar:FindFirstChild("Image")
+		local mine = real(user, "Text"):lower():gsub("^@", "") == player.Name:lower()
+		if mine then
+			if display then put(display, "Text", alias.name) end
+			local at = real(user, "Text"):sub(1, 1) == "@" and "@" or ""
+			put(user, "Text", at .. alias.user)
+		else
+			if display then undo(display, "Text") end
+			undo(user, "Text")
+		end
+		if image and image:IsA("ImageLabel") then
+			if mine then
+				put(image, "Image", "")
+				overlays[image] = overlays[image] or api.draw(image, image.ZIndex + 1)
+			else
+				undo(image, "Image")
+				if overlays[image] then overlays[image]:Destroy() overlays[image] = nil end
+			end
+		end
+	end
+	local function person(object)
+		local parent = object.Parent
+		local property
+		if object:IsA("TextLabel") and parent.Name == "NameContainer" then
+			property = "Text"
+		elseif object:IsA("ImageLabel") and object.Name == "Image" and parent.Name == "Avatar" then
+			property = "Image"
+		else
+			return
+		end
+		local left = parent.Parent
+		local function update() pcall(refreshRow, left) end
+		connect(object:GetPropertyChangedSignal(property), update)
+		update()
+	end
+
+	local function apply(on)
+		if on == enabled then return end
+		enabled = on
+		session += 1
+		if on then
+			for _, root in ipairs(targets) do watch(root, world) end
+			local mine = session
+			task.spawn(function()
+				local robloxGui = game:GetService("CoreGui"):WaitForChild("RobloxGui", 10)
+				if robloxGui and session == mine then watch(robloxGui, person) end
+			end)
+		else
+			for _, c in ipairs(connections) do c:Disconnect() end
+			for object, properties in pairs(originals) do
+				for property in pairs(properties) do pcall(undo, object, property) end
+			end
+			for _, icon in pairs(overlays) do icon:Destroy() end
+			table.clear(connections)
+			table.clear(originals)
+			table.clear(overlays)
+			table.clear(seen)
+		end
+		for _, listener in ipairs(listeners) do listener(on) end
+	end
+
+	function api.enabled() return enabled end
+	function api.set(on)
+		if on == enabled then return end
+		apply(on)
+		pcall(function() writefile(FILE, on and "1" or "0") end)
+	end
+	function api.onChange(callback)
+		table.insert(listeners, callback)
+		callback(enabled)
+	end
+	function api.addTarget(root)
+		table.insert(targets, root)
+		if enabled then watch(root, world) end
+	end
+	function api.destroy() apply(false) end
+	api.alias = alias
+
+	local ok, stored = pcall(function() return readfile(FILE) end)
+	apply(ok and stored == "1")
+	return api
+end
+
 function Library:CreateWindow(config)
 config = config or {}
 local Players = game:GetService("Players")
@@ -176,6 +363,7 @@ do
 	setFooter(config.Footer or "")
 end
 
+local incognito = createIncognito(config.Incognito or {}, player, ID)
 local pages, tabs = {}, {}
 local dragging
 local lastPoint = Vector2.zero
@@ -226,6 +414,7 @@ local function stepFade(dt)
 end
 
 local GROUPS, PARENT, restore = {}, {}, {}
+table.insert(restore, incognito.destroy)
 local ORDER = {}
 local open, hovered = {}, nil
 local chevrons, guides = {}, {}
@@ -458,13 +647,20 @@ end
 
 local center = Enum.TextXAlignment.Center
 local function buildProfile(home)
+	local avatar = "rbxthumb://type=AvatarHeadShot&id=" .. player.UserId .. "&w=150&h=150"
 	local pfp = make("ImageLabel", { Position = UDim2.fromOffset(225, 14), Size = UDim2.fromOffset(110, 110),
-		Image = "rbxthumb://type=AvatarHeadShot&id=" .. player.UserId .. "&w=150&h=150",
-		BackgroundColor3 = WHITE, BackgroundTransparency = 0.94 }, home)
+		Image = avatar, BackgroundColor3 = WHITE, BackgroundTransparency = 0.94 }, home)
 	make("UICorner", { CornerRadius = UDim.new(1, 0) }, pfp)
 	make("UIStroke", { Color = WHITE, Transparency = 0.8, Thickness = 1.5 }, pfp)
-	text(home, player.DisplayName, 0, 136, 559, 40, 34, WHITE, Enum.Font.BuilderSansBold, center)
-	text(home, "@" .. player.Name, 0, 176, 559, 22, 16, GREY, nil, center)
+	local display = text(home, "", 0, 136, 559, 40, 34, WHITE, Enum.Font.BuilderSansBold, center)
+	local user = text(home, "", 0, 176, 559, 22, 16, GREY, nil, center)
+	local icon = incognito.draw(pfp, 3)
+	incognito.onChange(function(on)
+		pfp.Image = on and "" or avatar
+		icon.Visible = on
+		display.Text = on and incognito.alias.name or player.DisplayName
+		user.Text = "@" .. (on and incognito.alias.user or player.Name)
+	end)
 end
 local timers = {}
 local function odometer(parent, w, h)
@@ -681,6 +877,13 @@ local function makeTab(name)
 		text(frame, title, 0, 0, 499, 20, 14, GREY)
 		mark(title, frame, nil, nil, "section")
 	end
+	function Tab:CreateIncognitoToggle()
+		local frame = add(42, true)
+		local _, set = toggleCard(frame, "Incognito", 0, 0, 245, {}, incognito.set)
+		registry.Incognito = nil -- keep it out of presets
+		incognito.onChange(function(on) set(on, true) end)
+		mark("Incognito", frame)
+	end
 	function Tab:CreateToggle(o)
 		local frame = add(42, true)
 		local _, set = toggleCard(frame, o.Name, 0, 0, 245, {}, function(on) run(o.Callback, on) end)
@@ -848,6 +1051,9 @@ local function makeTab(name)
 end
 
 local Window = {}
+function Window:AddIncognitoTarget(root) incognito.addTarget(root) end
+function Window:SetIncognito(on) incognito.set(on) end
+function Window:IsIncognito() return incognito.enabled() end
 function Window:CreateTab(name, image)
 	addTab(name, nil, image)
 	return makeTab(name)
