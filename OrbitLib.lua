@@ -1365,7 +1365,7 @@ do
 		if input.KeyCode == searchKey and searchKey ~= toggleKey then
 			if overlay then
 				closeSearch()
-			elseif not capturing and not UIS:GetFocusedTextBox() then
+			elseif target == 1 and not capturing and not UIS:GetFocusedTextBox() then
 				openSearch()
 			end
 		elseif overlay and input.KeyCode == Enum.KeyCode.Down then
