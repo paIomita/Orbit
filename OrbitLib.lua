@@ -210,7 +210,13 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 
-local WIDTH, HEIGHT = 720, 520
+local POPUP = config.Popup == true
+local WIDTH, HEIGHT = POPUP and 561 or 720, POPUP and 430 or 520
+local CONTENTX = POPUP and 12 or 161
+local SCROLLW, SCROLLH = WIDTH - CONTENTX - 12, HEIGHT - 60
+local FULLW = SCROLLW - 48
+local HALFW = math.floor((FULLW - 9) / 2)
+local COL2X = 30 + HALFW + 9
 local BASE = config.Background or Color3.fromRGB(5, 5, 6)
 local DISTANCE = 8
 local player = Players.LocalPlayer
@@ -218,7 +224,7 @@ local env = getgenv and getgenv() or _G
 local ID = "UI_" .. (config.Title or "UI")
 if env[ID] then pcall(env[ID]) end
 local scriptStart = os.clock()
-local QUALITY = 8 -- lower this if text looks soft or the game lags
+local QUALITY = 5 -- adapted to the on-screen size every frame (up to 8)
 local function asset(value)
 	return type(value) == "number" and "rbxassetid://" .. value or value
 end
@@ -277,7 +283,7 @@ local rootScale = make("UIScale", { Scale = QUALITY }, root)
 local background = make("CanvasGroup", { Size = UDim2.fromOffset(WIDTH, HEIGHT), BackgroundColor3 = BASE,
 	BackgroundTransparency = 0, GroupTransparency = 0.06, ZIndex = 0 }, root)
 make("UICorner", { CornerRadius = UDim.new(0, 14) }, background)
-local content = box(background, 161, 0, WIDTH - 161, HEIGHT, WHITE, 1)
+local content = box(background, CONTENTX, 0, WIDTH - CONTENTX, HEIGHT, WHITE, 1)
 content.ClipsDescendants = true
 for i, radius in ipairs({ 420, 500, 590 }) do
 	local arc = box(content, 560 - radius, 520 - radius, radius * 2, radius * 2, WHITE, 1, radius)
@@ -293,7 +299,8 @@ local glowAt = Vector2.new(280, 216)
 
 local outline = box(root, 1, 1, WIDTH - 2, HEIGHT - 2, WHITE, 1, 13)
 make("UIStroke", { Color = WHITE, Transparency = 0.9, Thickness = 1.5 }, outline)
-box(root, 160, 0, 2, HEIGHT, WHITE, 0.93)
+local divider = box(root, 160, 0, 2, HEIGHT, WHITE, 0.93)
+if POPUP then divider.Visible = false end
 local SHIMMER_TIME, SHIMMER_PAUSE = 1.8, 0.3
 local BASE_LETTER, SHINE_LETTER = Color3.fromRGB(150, 150, 155), Color3.fromRGB(235, 235, 240)
 local titleRow = box(root, 14, 16, 132, 32, WHITE, 1)
@@ -323,7 +330,8 @@ local function updateShimmer()
 	end
 end
 
-box(root, 14, 476, 132, 2, WHITE, 0.93)
+local footLine = box(root, 14, HEIGHT - 44, 132, 2, WHITE, 0.93)
+if POPUP then footLine.Visible = false end
 local setFooter, makeSwapper
 do
 	local TextService = game:GetService("TextService")
@@ -373,20 +381,24 @@ do
 		end
 	end
 	end
-	local footer = makeSwapper(root, 4, 488, 152, 14, GREY, 22)
-	function setFooter(value) footer("", value) end
-	setFooter(config.Footer or "")
+	local footer = not POPUP and makeSwapper(root, 4, HEIGHT - 32, 152, 14, GREY, 22) or nil
+	function setFooter(value) if footer then footer("", value) end end
+	if not POPUP then setFooter(config.Footer or "") end
 end
 
-local incognito = createIncognito(config.Incognito or {}, player, ID)
+local incognito = POPUP and { alias = { name = "", user = "" }, enabled = function() return false end,
+	set = function() end, onChange = function() end, addTarget = function() end,
+	draw = function() return nil end, destroy = function() end }
+	or createIncognito(config.Incognito or {}, player, ID)
 local pages, tabs = {}, {}
 local dragging
 local lastPoint = Vector2.zero
 local toggleKey, keyHeld, capturing = config.ToggleKey or Enum.KeyCode.LeftControl, false, false
 local registry = {}
 local current
-local side = make("ScrollingFrame", { Position = UDim2.fromOffset(0, 62), Size = UDim2.fromOffset(160, 410),
+local side = make("ScrollingFrame", { Position = UDim2.fromOffset(0, 62), Size = UDim2.fromOffset(160, HEIGHT - 110),
 	CanvasSize = UDim2.new(), ScrollBarThickness = 0, ScrollingDirection = Enum.ScrollingDirection.Y }, root)
+if POPUP then side.Visible = false end
 local highlight = box(side, 14, 0, 132, 30, WHITE, 0.91, 8)
 local fading
 local function gather(container, list)
@@ -514,7 +526,7 @@ local function toggleGroup(group)
 	relayout()
 	if opening then
 		local bottom = spots[group].y + 30 + #GROUPS[group] * 29
-		local offset = math.clamp(side.CanvasPosition.Y / QUALITY, math.max(0, bottom - 410), spots[group].y)
+		local offset = math.clamp(side.CanvasPosition.Y / QUALITY, math.max(0, bottom - (HEIGHT - 110)), spots[group].y)
 		tween(side, { CanvasPosition = Vector2.new(0, offset * QUALITY) }, 0.3)
 	end
 end
@@ -550,7 +562,7 @@ local function addTab(name, parent, image)
 		if picture then tween(picture, { ImageColor3 = color }, 0.25) end
 	end
 	tabs[name] = { button = tab, paint = paint }
-	pages[name] = box(root, 161, 48, WIDTH - 161, HEIGHT - 48, WHITE, 1)
+	pages[name] = box(root, CONTENTX, 48, WIDTH - CONTENTX, HEIGHT - 48, WHITE, 1)
 	current = current or name
 	pages[name].Visible = name == current
 	tab.MouseEnter:Connect(function()
@@ -585,7 +597,7 @@ local function note(message)
 	for _, listener in ipairs(listeners) do listener(entry) end
 end
 local function buildConsole(parent)
-	local list = make("ScrollingFrame", { Position = UDim2.fromOffset(30, 58), Size = UDim2.fromOffset(499, 310),
+	local list = make("ScrollingFrame", { Position = UDim2.fromOffset(30, 58), Size = UDim2.fromOffset(FULLW, 310),
 		CanvasSize = UDim2.new(), ScrollBarThickness = 3, ScrollBarImageColor3 = WHITE,
 		ScrollBarImageTransparency = 0.6, BackgroundColor3 = WHITE, BackgroundTransparency = 0.97 }, parent)
 	local lines = {}
@@ -697,7 +709,7 @@ local function watchScroll(scroll, viewHeight, update)
 end
 
 local function scrollPage(page, canvasHeight, noFade)
-	local scroll = make("ScrollingFrame", { Size = UDim2.fromOffset(547, 460), CanvasSize = UDim2.fromOffset(0, canvasHeight),
+	local scroll = make("ScrollingFrame", { Size = UDim2.fromOffset(SCROLLW, SCROLLH), CanvasSize = UDim2.fromOffset(0, canvasHeight),
 		ScrollBarThickness = 3, ScrollBarImageColor3 = WHITE, ScrollBarImageTransparency = 0.6,
 		ScrollingDirection = Enum.ScrollingDirection.Y }, page)
 	if noFade then return scroll end
@@ -706,11 +718,11 @@ local function scrollPage(page, canvasHeight, noFade)
 		frame.ZIndex = 6
 		return make("UIGradient", { Rotation = rotation, Transparency = NumberSequence.new(1) }, frame)
 	end
-	local top, bottom = edge(0, 90), edge(420, 270)
+	local top, bottom = edge(0, 90), edge(SCROLLH - 40, 270)
 	local function shade(gradient, amount)
 		gradient.Transparency = NumberSequence.new(1 - amount, 1)
 	end
-	watchScroll(scroll, 460, function(_, above, below)
+	watchScroll(scroll, SCROLLH, function(_, above, below)
 		shade(top, above)
 		shade(bottom, below)
 	end)
@@ -835,7 +847,7 @@ end)
 table.insert(restore, function() capture:Disconnect() end)
 
 local function buildKeybind(page)
-	local keyButton = button(page, "", 30, 58, 499, 42)
+	local keyButton = button(page, "", 30, 58, FULLW, 42)
 	keyButton.BackgroundTransparency, keyButton.TextColor3, keyButton.TextSize = 0.96, WHITE, 13
 	make("UIStroke", { Color = WHITE, Transparency = 0.93, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, keyButton)
 	addRipple(keyButton)
@@ -851,7 +863,7 @@ end
 
 local searchIndex = {}
 local function makeTab(name)
-	local scroll = scrollPage(pages[name], 460, true)
+	local scroll = scrollPage(pages[name], SCROLLH, true)
 	local items = {}
 	local function reflow()
 		local left, right = 12, 12
@@ -861,7 +873,7 @@ local function makeTab(name)
 				if left <= right then
 					y, left = left, left + item.height + 10
 				else
-					x, y, right = 284, right, right + item.height + 10
+					x, y, right = COL2X, right, right + item.height + 10
 				end
 			else
 				left = y + item.height + 10
@@ -872,7 +884,7 @@ local function makeTab(name)
 		tween(scroll, { CanvasSize = UDim2.fromOffset(0, math.max(left, right) + 8) }, 0.35)
 	end
 	local function add(height, half)
-		local item = { frame = box(scroll, 30, 12, half and 245 or 499, height, WHITE, 1), height = height, half = half,
+		local item = { frame = box(scroll, 30, 12, half and HALFW or FULLW, height, WHITE, 1), height = height, half = half,
 			last = height + 10 }
 		table.insert(items, item)
 		reflow()
@@ -883,7 +895,7 @@ local function makeTab(name)
 	end
 
 	local function piece(build, top, height)
-		build(box(add(height), -30, -top, 559, top + height, WHITE, 1))
+		build(box(add(height), -30, -top, WIDTH - CONTENTX, top + height, WHITE, 1))
 	end
 
 	local function mark(label, target, reveal, under, kind)
@@ -896,14 +908,14 @@ local function makeTab(name)
 	function Tab:CreateTimer(o)
 		local frame = add(88, true)
 		mark(o.Title or "Timer", frame)
-		text(frame, o.Title or "Timer", 0, 0, 245, 20, 15, GREY, nil, center)
-		local pill = box(frame, 0, 26, 245, 62, WHITE, 0.95, 31)
+		text(frame, o.Title or "Timer", 0, 0, HALFW, 20, 15, GREY, nil, center)
+		local pill = box(frame, 0, 26, HALFW, 62, WHITE, 0.95, 31)
 		make("UIStroke", { Color = WHITE, Transparency = 0.9, Thickness = 1.5 }, pill)
 		local display
 		if o.Animation == "Slide" then
-			display = odometer(pill, 245, 62)
+			display = odometer(pill, HALFW, 62)
 		else
-			local label = text(pill, "", 0, 0, 245, 62, 28, WHITE, nil, center)
+			local label = text(pill, "", 0, 0, HALFW, 62, 28, WHITE, nil, center)
 			display = function(value) label.Text = value end
 		end
 		local intro
@@ -954,30 +966,32 @@ local function makeTab(name)
 		addTab(sub, name)
 		return makeTab(sub)
 	end
-	-- each Atlas folder becomes its own card, with rows stacked inside it
-	function Tab:CreateGroup(title)
-		local card, item = add(34, true)
+	-- each Atlas folder becomes its own card; pass true to span the full width
+	function Tab:CreateGroup(title, full)
+		local card, item = add(34, not full)
 		item.card = true
+		local inner = full and FULLW or HALFW
+		local cardW = inner + 16
 		card.BackgroundTransparency = 0.97
 		make("UICorner", { CornerRadius = UDim.new(0, 10) }, card)
 		make("UIStroke", { Color = WHITE, Transparency = 0.9, Thickness = 1 }, card)
-		text(card, title, 10, 4, 225, 22, 14, WHITE, Enum.Font.BuilderSansBold)
-		box(card, 8, 28, 229, 1, WHITE, 0.92)
+		text(card, title, 10, 4, inner - 4, 22, 14, WHITE, Enum.Font.BuilderSansBold)
+		box(card, 8, 28, inner, 1, WHITE, 0.92)
 		mark(title, card, nil, nil, "section")
 		local rows = {}
 		local function stack()
 			local y = 34
 			for _, row in ipairs(rows) do
 				row.frame.Position = UDim2.fromOffset(8, y)
-				row.frame.Size = UDim2.fromOffset(229, row.height)
+				row.frame.Size = UDim2.fromOffset(inner, row.height)
 				y += row.height + 4
 			end
 			item.height = y + 4
-			tween(card, { Size = UDim2.fromOffset(245, item.height) }, 0.25)
+			tween(card, { Size = UDim2.fromOffset(cardW, item.height) }, 0.25)
 			reflow()
 		end
 		local function row(height, label)
-			local entry = { frame = box(card, 8, 34, 229, height, WHITE, 1), height = height }
+			local entry = { frame = box(card, 8, 34, inner, height, WHITE, 1), height = height }
 			table.insert(rows, entry)
 			if label then mark(label, entry.frame) end
 			stack()
@@ -993,19 +1007,19 @@ local function makeTab(name)
 
 		local Group = {}
 		function Group:CreateLabel(value)
-			local label = text(row(20), value, 2, 0, 225, 20, 12, GREY)
+			local label = text(row(20), value, 2, 0, inner - 4, 20, 12, GREY)
 			return { Set = function(v) label.Text = v end }
 		end
 		function Group:CreateButton(o)
-			local b = flat(row(26, o.Name), o.Name, 0, 0, 229, 26)
+			local b = flat(row(26, o.Name), o.Name, 0, 0, inner, 26)
 			addRipple(b)
 			b.Activated:Connect(function() run(o.Callback) end)
 		end
 		function Group:CreateSwitch(o)
-			local b = flat(row(26, o.Name), "", 0, 0, 229, 26)
-			local label = text(b, o.Name, 8, 0, 182, 26, 12)
+			local b = flat(row(26, o.Name), "", 0, 0, inner, 26)
+			local label = text(b, o.Name, 8, 0, inner - 47, 26, 12)
 			label.TextTruncate = Enum.TextTruncate.AtEnd
-			local track = box(b, 195, 6, 28, 14, WHITE, 0.85, 7)
+			local track = box(b, inner - 34, 6, 28, 14, WHITE, 0.85, 7)
 			local knob = box(track, 2, 2, 10, 10, WHITE, 0, 5)
 			local on = false
 			local function set(v, quiet)
@@ -1022,30 +1036,30 @@ local function makeTab(name)
 		end
 		function Group:CreateSlider(o)
 			local frame = row(32, o.Name)
-			text(frame, o.Name, 2, 0, 180, 16, 12)
-			local label = text(frame, "", 147, 0, 80, 16, 12, GREY, nil, Enum.TextXAlignment.Right)
-			local hit = button(frame, "", 0, 16, 229, 16)
-			local rail = box(hit, 2, 6, 225, 4, WHITE, 0.85, 2)
+			text(frame, o.Name, 2, 0, inner - 49, 16, 12)
+			local label = text(frame, "", inner - 82, 0, 80, 16, 12, GREY, nil, Enum.TextXAlignment.Right)
+			local hit = button(frame, "", 0, 16, inner, 16)
+			local rail = box(hit, 2, 6, inner - 4, 4, WHITE, 0.85, 2)
 			local fill = box(rail, 0, 0, 0, 4, WHITE, 0, 2)
 			local value
 			local function set(v, quiet)
 				v = math.clamp(math.floor(v + 0.5), o.Min, o.Max)
 				if v == value then return end
 				value, label.Text = v, tostring(v)
-				fill.Size = UDim2.fromOffset(225 * (v - o.Min) / math.max(1, o.Max - o.Min), 4)
+				fill.Size = UDim2.fromOffset((inner - 4) * (v - o.Min) / math.max(1, o.Max - o.Min), 4)
 				if not quiet then run(o.Callback, v) end
 			end
 			set(o.Default or o.Min, true)
 			hit.MouseButton1Down:Connect(function()
 				dragging = function()
-					set(o.Min + (o.Max - o.Min) * math.clamp((lastPoint.X - rail.AbsolutePosition.X / QUALITY) / 225, 0, 1))
+					set(o.Min + (o.Max - o.Min) * math.clamp((lastPoint.X - rail.AbsolutePosition.X / QUALITY) / (inner - 4), 0, 1))
 				end
 			end)
 			return { Set = set }
 		end
 		function Group:CreateTextbox(o)
-			local frame = box(row(26, o.Name), 0, 0, 229, 26, WHITE, 0.94, 6)
-			local field = make("TextBox", { Position = UDim2.fromOffset(8, 0), Size = UDim2.fromOffset(213, 26), Text = "",
+			local frame = box(row(26, o.Name), 0, 0, inner, 26, WHITE, 0.94, 6)
+			local field = make("TextBox", { Position = UDim2.fromOffset(8, 0), Size = UDim2.fromOffset(inner - 16, 26), Text = "",
 				PlaceholderText = o.Name, PlaceholderColor3 = GREY, TextColor3 = WHITE, TextSize = 12,
 				Font = Enum.Font.BuilderSans, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false,
 				ClipsDescendants = true, BackgroundTransparency = 1 }, frame)
@@ -1058,14 +1072,14 @@ local function makeTab(name)
 		-- a real dropdown, single or multi select, with fading scroll edges
 		function Group:CreateDropdown(o)
 			local frame, entry = row(28, o.Name)
-			local header = flat(frame, "", 0, 0, 229, 28)
-			local caption = text(header, o.Name, 8, 0, 198, 28, 12)
+			local header = flat(frame, "", 0, 0, inner, 28)
+			local caption = text(header, o.Name, 8, 0, inner - 31, 28, 12)
 			caption.TextTruncate = Enum.TextTruncate.AtEnd
-			local arrow = chevron(header, 209, 8, 12, GREY)
-			local holder = make("CanvasGroup", { Position = UDim2.fromOffset(0, 32), Size = UDim2.fromOffset(229, 0),
+			local arrow = chevron(header, inner - 20, 8, 12, GREY)
+			local holder = make("CanvasGroup", { Position = UDim2.fromOffset(0, 32), Size = UDim2.fromOffset(inner, 0),
 				BackgroundTransparency = 1, Visible = false }, frame)
 			local fade = make("UIGradient", { Rotation = 90 }, holder)
-			local list = make("ScrollingFrame", { Size = UDim2.fromOffset(229, 0), ScrollBarThickness = 2,
+			local list = make("ScrollingFrame", { Size = UDim2.fromOffset(inner, 0), ScrollBarThickness = 2,
 				ScrollingDirection = Enum.ScrollingDirection.Y, BackgroundTransparency = 1 }, holder)
 			local options, selected, opened, lines, height = {}, {}, false, {}, 0
 			local function paint()
@@ -1087,8 +1101,8 @@ local function makeTab(name)
 			end
 			local function size()
 				height = math.min(144, #options * 24)
-				list.Size = UDim2.fromOffset(229, height)
-				holder.Size = UDim2.fromOffset(229, height)
+				list.Size = UDim2.fromOffset(inner, height)
+				holder.Size = UDim2.fromOffset(inner, height)
 				holder.Visible = opened
 				entry.height = opened and 32 + height or 28
 				stack()
@@ -1106,7 +1120,7 @@ local function makeTab(name)
 				options, lines = new, {}
 				for _, child in ipairs(list:GetChildren()) do child:Destroy() end
 				for i, option in ipairs(options) do
-					local line = button(list, "", 0, (i - 1) * 24, 225, 22)
+					local line = button(list, "", 0, (i - 1) * 24, inner - 4, 22)
 					line.TextSize, line.TextXAlignment = 12, Enum.TextXAlignment.Left
 					make("UIPadding", { PaddingLeft = UDim.new(0, 8) }, line)
 					lines[option] = line
@@ -1147,19 +1161,19 @@ local function makeTab(name)
 	end
 	function Tab:CreateSection(title)
 		local frame = add(20)
-		text(frame, title, 0, 0, 499, 20, 14, GREY)
+		text(frame, title, 0, 0, FULLW, 20, 14, GREY)
 		mark(title, frame, nil, nil, "section")
 	end
 	function Tab:CreateIncognitoToggle()
 		local frame = add(42)
-		local _, set = toggleCard(frame, "Incognito", 0, 0, 499, {}, incognito.set)
+		local _, set = toggleCard(frame, "Incognito", 0, 0, FULLW, {}, incognito.set)
 		registry.Incognito = nil -- keep it out of presets
 		incognito.onChange(function(on) set(on, true) end)
 		mark("Incognito", frame)
 	end
 	function Tab:CreateToggle(o)
 		local frame = add(42, true)
-		local _, set = toggleCard(frame, o.Name, 0, 0, 245, {}, function(on) run(o.Callback, on) end)
+		local _, set = toggleCard(frame, o.Name, 0, 0, HALFW, {}, function(on) run(o.Callback, on) end)
 		registry[name .. "/" .. o.Name] = registry[o.Name]
 		registry[o.Name] = nil
 		mark(o.Name, frame)
@@ -1180,10 +1194,10 @@ local function makeTab(name)
 		mark(function() return b.Text end, b)
 		return api
 	end
-	function Tab:CreateButton(o) return searchableButton(add(36), o, 0, 499) end
+	function Tab:CreateButton(o) return searchableButton(add(36), o, 0, FULLW) end
 	function Tab:CreateRow(columns)
 		local frame, used = add(36), 0
-		local w = (499 - (columns - 1) * 8) / columns
+		local w = (FULLW - (columns - 1) * 8) / columns
 		local Row = {}
 		function Row:CreateButton(o)
 			assert(used < columns, "this row is full")
@@ -1195,7 +1209,7 @@ local function makeTab(name)
 	function Tab:CreateSelector(o)
 		local frame = add(36)
 		local options, index = o.Options or {}, 1
-		local middle = newButton(frame, { Name = "", Callback = function() end }, 48, 403)
+		local middle = newButton(frame, { Name = "", Callback = function() end }, 48, FULLW - 96)
 		local shown = frame:FindFirstChildWhichIsA("TextButton")
 		local swap = makeSwapper(shown, 0, 8, 403, 13, WHITE, 30)
 		local function draw() swap("", options[index] or o.Empty or "Nothing yet") end
@@ -1206,7 +1220,7 @@ local function makeTab(name)
 			run(o.Callback, options[index])
 		end
 		newButton(frame, { Name = "<", Callback = function() step(-1) end }, 0, 40)
-		newButton(frame, { Name = ">", Callback = function() step(1) end }, 459, 40)
+		newButton(frame, { Name = ">", Callback = function() step(1) end }, FULLW - 40, 40)
 		shown.Activated:Connect(function() step(1) end)
 		draw()
 		return {
@@ -1219,12 +1233,12 @@ local function makeTab(name)
 	end
 	function Tab:CreateTextbox(o)
 		local height = o.Height or 34
-		local frame = box(add(height), 0, 0, 499, height, WHITE, 0.95, 8)
+		local frame = box(add(height), 0, 0, FULLW, height, WHITE, 0.95, 8)
 		mark(o.Name or "Textbox", frame)
-		local view = make("ScrollingFrame", { Size = UDim2.fromOffset(499, height), CanvasSize = UDim2.new(),
+		local view = make("ScrollingFrame", { Size = UDim2.fromOffset(FULLW, height), CanvasSize = UDim2.new(),
 			ScrollBarThickness = o.Multiline and 3 or 0, ScrollBarImageColor3 = WHITE, ScrollBarImageTransparency = 0.6,
 			ScrollingDirection = Enum.ScrollingDirection.Y }, frame)
-		local field = make("TextBox", { Size = UDim2.fromOffset(495, height), Text = o.Default or "",
+		local field = make("TextBox", { Size = UDim2.fromOffset(FULLW - 4, height), Text = o.Default or "",
 			PlaceholderText = o.Name or "", ClearTextOnFocus = false, ClipsDescendants = true, TextSize = 13,
 			MultiLine = o.Multiline == true, TextWrapped = o.Multiline == true,
 			Font = o.Multiline and Enum.Font.Code or Enum.Font.BuilderSans, TextColor3 = WHITE, PlaceholderColor3 = GREY,
@@ -1240,7 +1254,7 @@ local function makeTab(name)
 				lines += math.max(1, math.ceil(#line / 60))
 			end
 			local tall = math.max(height, lines * 13 + 30)
-			field.Size, view.CanvasSize = UDim2.fromOffset(495, tall), UDim2.fromOffset(0, tall)
+			field.Size, view.CanvasSize = UDim2.fromOffset(FULLW - 4, tall), UDim2.fromOffset(0, tall)
 		end
 		field:GetPropertyChangedSignal("Text"):Connect(fit)
 		field.FocusLost:Connect(function() run(o.Callback, field.Text) end)
@@ -1256,21 +1270,21 @@ local function makeTab(name)
 		local frame = add(40)
 		text(frame, o.Name, 0, 0, 300, 18, 14)
 		local label = text(frame, "", 299, 0, 200, 18, 14, GREY, nil, Enum.TextXAlignment.Right)
-		local hit = button(frame, "", 0, 20, 499, 18)
-		local rail = box(hit, 0, 6, 499, 6, WHITE, 0.85, 3)
+		local hit = button(frame, "", 0, 20, FULLW, 18)
+		local rail = box(hit, 0, 6, FULLW, 6, WHITE, 0.85, 3)
 		local fill = box(rail, 0, 0, 0, 6, WHITE, 0, 3)
 		local value
 		local function set(v)
 			v = math.clamp(math.floor(v + 0.5), o.Min, o.Max)
 			if v == value then return end
 			value, label.Text = v, tostring(v)
-			fill.Size = UDim2.fromOffset(499 * (v - o.Min) / (o.Max - o.Min), 6)
+			fill.Size = UDim2.fromOffset(FULLW * (v - o.Min) / (o.Max - o.Min), 6)
 			run(o.Callback, v)
 		end
 		set(o.Default or o.Min)
 		hit.MouseButton1Down:Connect(function()
 			dragging = function()
-				set(o.Min + (o.Max - o.Min) * math.clamp((lastPoint.X - rail.AbsolutePosition.X / QUALITY) / 499, 0, 1))
+				set(o.Min + (o.Max - o.Min) * math.clamp((lastPoint.X - rail.AbsolutePosition.X / QUALITY) / FULLW, 0, 1))
 			end
 		end)
 		registry[name .. "/" .. o.Name] = { get = function() return value end, set = set }
@@ -1279,20 +1293,20 @@ local function makeTab(name)
 	end
 	function Tab:CreateDropdown(o)
 		local frame, item = add(40)
-		local header = button(frame, "", 0, 0, 499, 40)
+		local header = button(frame, "", 0, 0, FULLW, 40)
 		header.BackgroundTransparency = 0.96
 		text(header, o.Name, 12, 0, 300, 40, 13)
 		local arrow = chevron(header, 474, 13, 14, GREY)
 		local listHeight = math.min(150, #o.Options * 40 + 4)
-		local holder = make("CanvasGroup", { Position = UDim2.fromOffset(0, 46), Size = UDim2.fromOffset(499, 0) }, frame)
+		local holder = make("CanvasGroup", { Position = UDim2.fromOffset(0, 46), Size = UDim2.fromOffset(FULLW, 0) }, frame)
 		local fade = make("UIGradient", { Rotation = 90 }, holder)
-		local list = make("ScrollingFrame", { Size = UDim2.fromOffset(499, listHeight), ScrollBarThickness = 3,
+		local list = make("ScrollingFrame", { Size = UDim2.fromOffset(FULLW, listHeight), ScrollBarThickness = 3,
 			ScrollBarImageColor3 = WHITE, ScrollBarImageTransparency = 0.5, ScrollingDirection = Enum.ScrollingDirection.Y,
 			CanvasSize = UDim2.fromOffset(0, #o.Options * 40 + 4) }, holder)
 		local selected, rows, setters = {}, {}, {}
 		for i, option in ipairs(o.Options) do
-			local card, set = toggleCard(list, option, 0, 0, 483, selected, function() run(o.Callback, selected) end, true)
-			card.AnchorPoint, card.Position = Vector2.new(0.5, 0.5), UDim2.fromOffset(247, (i - 1) * 40 + 20)
+			local card, set = toggleCard(list, option, 0, 0, FULLW - 16, selected, function() run(o.Callback, selected) end, true)
+			card.AnchorPoint, card.Position = Vector2.new(0.5, 0.5), UDim2.fromOffset(math.floor(FULLW / 2) - 2, (i - 1) * 40 + 20)
 			rows[i] = make("UIScale", {}, card)
 			setters[option] = set
 			registry[name .. "/" .. o.Name .. "/" .. option] = registry[option]
@@ -1315,8 +1329,8 @@ local function makeTab(name)
 			opened = not opened
 			item.height = opened and 46 + listHeight or 40
 			tween(arrow, { Rotation = opened and 90 or 0 }, 0.35)
-			tween(holder, { Size = UDim2.fromOffset(499, opened and listHeight or 0) }, 0.35)
-			tween(frame, { Size = UDim2.fromOffset(499, item.height) }, 0.35)
+			tween(holder, { Size = UDim2.fromOffset(FULLW, opened and listHeight or 0) }, 0.35)
+			tween(frame, { Size = UDim2.fromOffset(FULLW, item.height) }, 0.35)
 			reflow()
 		end
 		header.Activated:Connect(flip)
@@ -1362,20 +1376,24 @@ end
 function Window:SetFooter(value) setFooter(value) end
 function Window:OnClose(callback) table.insert(restore, callback) end
 
-local blur = Instance.new("BlurEffect")
-blur.Name, blur.Size, blur.Parent = "UIBlur", 0, game:GetService("Lighting")
+local blur, dimPart, dimGui, dim
+if not POPUP then
+	blur = Instance.new("BlurEffect")
+	blur.Name, blur.Size, blur.Parent = "UIBlur", 0, game:GetService("Lighting")
 
-local dimPart = Instance.new("Part")
-dimPart.Anchored, dimPart.Transparency = true, 1
-dimPart.CanCollide, dimPart.CanTouch, dimPart.CanQuery, dimPart.CastShadow = false, false, false, false
-dimPart.Parent = workspace
-local dimGui = make("SurfaceGui", { Adornee = dimPart, Face = Enum.NormalId.Front, AlwaysOnTop = true,
-	LightInfluence = 0, ResetOnSpawn = false }, playerGui)
-local dim = box(dimGui, 0, 0, 0, 0, Color3.new(0, 0, 0), 1)
-dim.Size = UDim2.fromScale(1, 1)
+	dimPart = Instance.new("Part")
+	dimPart.Anchored, dimPart.Transparency = true, 1
+	dimPart.CanCollide, dimPart.CanTouch, dimPart.CanQuery, dimPart.CastShadow = false, false, false, false
+	dimPart.Parent = workspace
+	dimGui = make("SurfaceGui", { Adornee = dimPart, Face = Enum.NormalId.Front, AlwaysOnTop = true,
+		LightInfluence = 0, ResetOnSpawn = false }, playerGui)
+	dim = box(dimGui, 0, 0, 0, 0, Color3.new(0, 0, 0), 1)
+	dim.Size = UDim2.fromScale(1, 1)
+end
 
 local hud, topButton
 local REST, HOVER = Color3.fromRGB(18, 18, 21), Color3.fromRGB(34, 35, 41)
+if not POPUP then
 pcall(function()
 	local node = game:GetService("CoreGui")
 	for _, child in ipairs({ "TopBarApp", "TopBarApp", "TopBarFrame", "TopLeftFrame", "Controls" }) do
@@ -1409,6 +1427,10 @@ else
 end
 topButton.MouseEnter:Connect(function() tween(topButton, { BackgroundColor3 = HOVER }) end)
 topButton.MouseLeave:Connect(function() tween(topButton, { BackgroundColor3 = REST }) end)
+end
+if not topButton then
+	topButton = make("TextButton", { Text = "", Visible = false, BackgroundTransparency = 1 }, gui)
+end
 
 local alpha, target, closing = 0, 1, false
 local records = {}
@@ -1418,8 +1440,8 @@ local function snapshot()
 end
 local function applyFade(a)
 	for _, r in ipairs(records) do r[1][r[2]] = 1 - (1 - r[3]) * a end
-	blur.Size = (config.Blur or 20) * a
-	dim.BackgroundTransparency = 1 - 0.4 * a
+	if blur then blur.Size = (config.Blur or 20) * a end
+	if dim then dim.BackgroundTransparency = 1 - 0.4 * a end
 end
 
 local closeSearch = function() end
@@ -1430,20 +1452,28 @@ local function setVisible(value)
 	target = value and 1 or 0
 	closeSearch()
 	part.CanQuery = value
-	if value then gui.Enabled, dimGui.Enabled = true, true end
+	if value then
+		gui.Enabled = true
+		if dimGui then dimGui.Enabled = true end
+	end
 end
 local function toggle() setVisible(target == 0) end
 topButton.Activated:Connect(toggle)
+
+function Window:SetVisible(value) setVisible(value) end
+function Window:Show() setVisible(true) end
+function Window:Hide() setVisible(false) end
 
 local function keyPressed()
 	if keyHeld or capturing then return end
 	keyHeld = true
 	if not UIS:GetFocusedTextBox() then toggle() end
 end
-local keyConnection = UIS.InputBegan:Connect(function(input)
+local keyConnection = not POPUP and UIS.InputBegan:Connect(function(input)
 	if input.KeyCode == toggleKey then keyPressed() end
-end)
+end) or nil
 
+if not POPUP then
 do
 	local searchKey = config.SearchKey
 	if searchKey == nil then searchKey = Enum.KeyCode.Tab end
@@ -1462,7 +1492,7 @@ do
 			local target, scroll = entry.target, entry.scroll
 			if current ~= name or not target.Parent then return end
 			local y = (target.AbsolutePosition.Y - scroll.AbsolutePosition.Y + scroll.CanvasPosition.Y) / QUALITY
-			local lowest = math.max(0, scroll.CanvasSize.Y.Offset - 460)
+			local lowest = math.max(0, scroll.CanvasSize.Y.Offset - SCROLLH)
 			tween(scroll, { CanvasPosition = Vector2.new(0, math.clamp(y - 40, 0, lowest) * QUALITY) }, 0.35)
 		end)
 	end
@@ -1638,18 +1668,45 @@ do
 	end)
 	table.insert(restore, function() connection:Disconnect() end)
 end
+end
+
+local dragOffset, dragState = Vector2.zero, nil
+local function pressDrag(input)
+	if input.UserInputType ~= Enum.UserInputType.MouseButton1 or alpha <= 0 or dragState then return end
+	if dragging or UIS:GetFocusedTextBox() then return end
+	local camera = workspace.CurrentCamera
+	local screen = camera.ViewportSize
+	local viewHeight = 2 * DISTANCE * math.tan(math.rad(camera.FieldOfView) / 2)
+	local viewWidth = viewHeight * screen.X / screen.Y
+	local width = math.min(viewWidth * 0.48, viewHeight * 0.62 * WIDTH / HEIGHT)
+	local half = Vector2.new(width / viewWidth * screen.X, width * HEIGHT / WIDTH / viewHeight * screen.Y) / 2
+		+ Vector2.new(40, 40)
+	local center = Vector2.new(screen.X / 2 + dragOffset.X / viewWidth * screen.X,
+		screen.Y / 2 - dragOffset.Y / viewHeight * screen.Y)
+	local mouse = UIS:GetMouseLocation()
+	if math.abs(mouse.X - center.X) <= half.X and math.abs(mouse.Y - center.Y) <= half.Y then
+		dragState = { moved = 0 }
+	end
+end
+UIS.InputBegan:Connect(pressDrag)
+background.InputBegan:Connect(pressDrag)
 
 local releaseConnection = UIS.InputEnded:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = nil end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		dragging = nil
+		dragState = nil
+	end
 end)
 
 local function cleanup()
-	RunService:UnbindFromRenderStep("GridPanel")
-	keyConnection:Disconnect()
+	RunService:UnbindFromRenderStep("GridPanel_" .. ID)
+	if keyConnection then keyConnection:Disconnect() end
 	releaseConnection:Disconnect()
 	for _, undo in ipairs(restore) do undo() end
 	topButton:Destroy()
-	for _, object in ipairs({ gui, part, dimGui, dimPart, blur }) do object:Destroy() end
+	for _, object in ipairs({ gui, part, dimGui, dimPart, blur }) do
+		if object then object:Destroy() end
+	end
 	if hud then hud:Destroy() end
 	env[ID] = nil
 end
@@ -1670,27 +1727,29 @@ local function windowButton(x, size, hoverColor, angles)
 	b.MouseLeave:Connect(function() paint(WHITE) end)
 	return b
 end
-windowButton(640, 18, Color3.fromRGB(70, 140, 255), { 0 }).Activated:Connect(function() setVisible(false) end)
-windowButton(674, 22, Color3.fromRGB(240, 65, 75), { 45, -45 }).Activated:Connect(function()
+windowButton(WIDTH - 80, 18, Color3.fromRGB(70, 140, 255), { 0 }).Activated:Connect(function() setVisible(false) end)
+windowButton(WIDTH - 46, 22, Color3.fromRGB(240, 65, 75), { 45, -45 }).Activated:Connect(function()
 	setVisible(false)
 	topButton.Visible = false
 	closing = true
 end)
 
 local ready = false
-task.defer(function() note("Press " .. toggleKey.Name .. " to show or hide the UI") end)
+if not POPUP then
+	task.defer(function() note("Press " .. toggleKey.Name .. " to show or hide the UI") end)
+end
 
 local MAX_TILT = config.Tilt or 1.5
 local tilt, tiltSpeed = Vector2.zero, Vector2.zero
 
-RunService:BindToRenderStep("GridPanel", Enum.RenderPriority.Camera.Value + 1, function(dt)
+RunService:BindToRenderStep("GridPanel_" .. ID, Enum.RenderPriority.Camera.Value + 1, function(dt)
 	if not ready then
 		ready = true
 		for _, paint in ipairs(repaints) do paint(true) end
 		snapshot()
 		applyFade(0)
 	end
-	if UIS:IsKeyDown(toggleKey) then keyPressed() else keyHeld = false end
+	if not POPUP and UIS:IsKeyDown(toggleKey) then keyPressed() else keyHeld = false end
 	for _, update in ipairs(timers) do update() end
 	stepFade(dt)
 	if alpha ~= target then
@@ -1701,7 +1760,8 @@ RunService:BindToRenderStep("GridPanel", Enum.RenderPriority.Camera.Value + 1, f
 		end
 		if alpha == 0 then
 			if closing then cleanup() return end
-			gui.Enabled, dimGui.Enabled = false, false
+			gui.Enabled = false
+			if dimGui then dimGui.Enabled = false end
 		end
 	end
 	if alpha == 0 then return end
@@ -1709,11 +1769,11 @@ RunService:BindToRenderStep("GridPanel", Enum.RenderPriority.Camera.Value + 1, f
 	local camera = workspace.CurrentCamera
 	local screen = camera.ViewportSize
 	local viewHeight = 2 * DISTANCE * math.tan(math.rad(camera.FieldOfView) / 2)
-	local width = math.min(viewHeight * screen.X / screen.Y * 0.48, viewHeight * 0.62 * WIDTH / HEIGHT)
+	local width = math.min(viewHeight * screen.X / screen.Y * 0.6, viewHeight * 0.65 * WIDTH / HEIGHT)
 	local size = Vector3.new(width, width * HEIGHT / WIDTH, 0.05)
 
 	local onScreen = width / (viewHeight * screen.X / screen.Y) * screen.X
-	local wanted = QUALITY
+	local wanted = math.clamp(math.floor(onScreen * 1.15 / WIDTH * 20 + 0.5) / 20, 1, 8)
 	if wanted ~= QUALITY then
 		QUALITY = wanted
 		rootScale.Scale = wanted
@@ -1722,10 +1782,27 @@ RunService:BindToRenderStep("GridPanel", Enum.RenderPriority.Camera.Value + 1, f
 
 	local mouse = UIS:GetMouseLocation()
 	local goal = Vector2.new(math.clamp(mouse.X / screen.X * 2 - 1, -1, 1), math.clamp(mouse.Y / screen.Y * 2 - 1, -1, 1))
+	if dragState then
+		if UIS:GetFocusedTextBox() then
+			dragState = nil
+		else
+			local delta = UIS:GetMouseDelta()
+			dragState.moved += math.abs(delta.X) + math.abs(delta.Y)
+			if (dragState.active or dragState.moved > 8) and not dragging then
+				dragState.active = true
+				local studsPerPixel = viewHeight / screen.Y
+				dragOffset += Vector2.new(delta.X, -delta.Y) * studsPerPixel
+				local maxX = math.max(0, (viewHeight * screen.X / screen.Y - size.X) / 2)
+				local maxY = math.max(0, (viewHeight - size.Y) / 2)
+				dragOffset = Vector2.new(math.clamp(dragOffset.X, -maxX, maxX), math.clamp(dragOffset.Y, -maxY, maxY))
+				goal = tilt
+			end
+		end
+	end
 	local step = math.min(dt, 1 / 30)
 	tiltSpeed += ((goal - tilt) * 140 - tiltSpeed * 18) * step
 	tilt += tiltSpeed * step
-	local cf = camera.CFrame * CFrame.new(0, 0, -DISTANCE)
+	local cf = camera.CFrame * CFrame.new(0, 0, -DISTANCE) * CFrame.new(dragOffset.X, dragOffset.Y, 0)
 		* CFrame.Angles(math.rad(tilt.Y * MAX_TILT), math.pi + math.rad(tilt.X * MAX_TILT), 0)
 	part.Size, part.CFrame = size, cf
 	dimPart.Size = Vector3.new(viewHeight * screen.X / screen.Y * 2, viewHeight * 2, 0.05)
