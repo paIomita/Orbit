@@ -190,7 +190,7 @@ local dragging
 local lastPoint = Vector2.zero -- mouse position on the panel
 local toggleKey, keyHeld, capturing = config.ToggleKey or Enum.KeyCode.LeftControl, false, false
 local registry = {} -- every setting a preset can save
-local current = "Home"
+local current -- the first tab you create
 local highlight = box(root, 14, 66, 132, 31, WHITE, 0.91, 8)
 -- page fade: the old page fades out, then the new one fades in
 local fading
@@ -235,7 +235,7 @@ end
 
 -- sidebar: one hover surface glides between buttons, Combat folds open
 local GROUPS, PARENT, restore = {}, {}, {}
-local ORDER = { "Home", "Settings", "Console" }
+local ORDER = {} -- tabs appear in the order you create them
 local open, hovered = {}, nil
 local chevrons, guides = {}, {}
 local hover = box(root, 14, 62, 132, 30, WHITE, 1, 8)
@@ -334,7 +334,7 @@ local function addTab(name, parent, image)
 		table.insert(GROUPS[parent], name)
 		table.insert(ORDER, table.find(ORDER, parent) + #GROUPS[parent], name)
 	elseif not table.find(ORDER, name) then
-		table.insert(ORDER, table.find(ORDER, "Settings"), name)
+		table.insert(ORDER, name)
 	end
 	local tab = button(root, name, parent and 40 or 14, 62, parent and 106 or 132, parent and 27 or 30)
 	tab.TextSize, tab.TextXAlignment = parent and 13 or 14, Enum.TextXAlignment.Left
@@ -352,6 +352,7 @@ local function addTab(name, parent, image)
 	end
 	tabs[name] = { button = tab, paint = paint }
 	pages[name] = box(root, 161, 48, WIDTH - 161, HEIGHT - 48, WHITE, 1)
+	current = current or name
 	pages[name].Visible = name == current
 	tab.MouseEnter:Connect(function()
 		local goal = layout()[name]
@@ -375,23 +376,23 @@ local function addTab(name, parent, image)
 	end)
 	relayout()
 end
-addTab("Home")
-addTab("Settings")
-addTab("Console")
 local Options = {}
 
--- console
-local note
-do
+-- console: messages are kept, so a console placed later still shows them
+local history, listeners = {}, {}
+local function note(message)
+	local entry = os.date("%H:%M:%S") .. "  " .. message
+	table.insert(history, entry)
+	if #history > 100 then table.remove(history, 1) end
+	for _, listener in ipairs(listeners) do listener(entry) end
+end
+local function buildConsole(parent)
 	local list = make("ScrollingFrame", { Position = UDim2.fromOffset(30, 58), Size = UDim2.fromOffset(499, 310),
 		CanvasSize = UDim2.new(), ScrollBarThickness = 3, ScrollBarImageColor3 = WHITE,
-		ScrollBarImageTransparency = 0.6, BackgroundColor3 = WHITE, BackgroundTransparency = 0.97 }, pages.Console)
-	local count, lines = 0, {}
-	text(pages.Console, "Console", 30, 2, 300, 28, 22, WHITE, Enum.Font.BuilderSansBold)
-	text(pages.Console, "What Orbit is doing, live", 30, 30, 400, 18, 14, GREY)
-	function note(message)
-		count += 1
-		local line = text(list, os.date("%H:%M:%S") .. "  " .. message, 8, 0, 480, 18, 13, GREY, Enum.Font.Code)
+		ScrollBarImageTransparency = 0.6, BackgroundColor3 = WHITE, BackgroundTransparency = 0.97 }, parent)
+	local lines = {}
+	local function push(entry)
+		local line = text(list, entry, 8, 0, 480, 18, 13, GREY, Enum.Font.Code)
 		line.TextTruncate = Enum.TextTruncate.AtEnd
 		table.insert(lines, line)
 		if #lines > 100 then table.remove(lines, 1):Destroy() end
@@ -399,6 +400,8 @@ do
 		list.CanvasSize = UDim2.fromOffset(0, #lines * 18 + 12)
 		list.CanvasPosition = Vector2.new(0, math.max(0, #lines * 18 - 298) * QUALITY)
 	end
+	for _, entry in ipairs(history) do push(entry) end
+	table.insert(listeners, push)
 end
 
 local function heading(page, title, sub)
@@ -461,110 +464,91 @@ local function scrollPage(page, canvasHeight, noFade)
 	return scroll
 end
 
--- home
-local home, center = pages.Home, Enum.TextXAlignment.Center
-local pfp = make("ImageLabel", { Position = UDim2.fromOffset(225, 14), Size = UDim2.fromOffset(110, 110),
-	Image = "rbxthumb://type=AvatarHeadShot&id=" .. player.UserId .. "&w=150&h=150",
-	BackgroundColor3 = WHITE, BackgroundTransparency = 0.94 }, home)
-make("UICorner", { CornerRadius = UDim.new(1, 0) }, pfp)
-make("UIStroke", { Color = WHITE, Transparency = 0.8, Thickness = 1.5 }, pfp)
-local displayLabel = text(home, player.DisplayName, 0, 136, 559, 40, 34, WHITE, Enum.Font.BuilderSansBold, center)
-local userLabel = text(home, "@" .. player.Name, 0, 176, 559, 22, 16, GREY, nil, center)
-
-local function timer(title, x)
-	text(home, title, x, 228, 230, 20, 15, GREY, nil, center)
-	local pill = box(home, x, 254, 230, 62, WHITE, 0.95, 31)
-	make("UIStroke", { Color = WHITE, Transparency = 0.9, Thickness = 1.5 }, pill)
-	return text(pill, "0h 00m 00s", 0, 0, 230, 62, 28, WHITE, nil, center)
+-- profile and uptime pieces
+local center = Enum.TextXAlignment.Center
+local scriptTime, serverTime
+local function buildProfile(home)
+	local pfp = make("ImageLabel", { Position = UDim2.fromOffset(225, 14), Size = UDim2.fromOffset(110, 110),
+		Image = "rbxthumb://type=AvatarHeadShot&id=" .. player.UserId .. "&w=150&h=150",
+		BackgroundColor3 = WHITE, BackgroundTransparency = 0.94 }, home)
+	make("UICorner", { CornerRadius = UDim.new(1, 0) }, pfp)
+	make("UIStroke", { Color = WHITE, Transparency = 0.8, Thickness = 1.5 }, pfp)
+	text(home, player.DisplayName, 0, 136, 559, 40, 34, WHITE, Enum.Font.BuilderSansBold, center)
+	text(home, "@" .. player.Name, 0, 176, 559, 22, 16, GREY, nil, center)
 end
-local scriptTime = timer("Script uptime", 40)
-local serverTime = timer("Server uptime", 290)
+local function buildUptime(home)
+	local function timer(title, x)
+		text(home, title, x, 228, 230, 20, 15, GREY, nil, center)
+		local pill = box(home, x, 254, 230, 62, WHITE, 0.95, 31)
+		make("UIStroke", { Color = WHITE, Transparency = 0.9, Thickness = 1.5 }, pill)
+		return text(pill, "0h 00m 00s", 0, 0, 230, 62, 28, WHITE, nil, center)
+	end
+	scriptTime, serverTime = timer("Script uptime", 40), timer("Server uptime", 290)
+end
 local function format(seconds)
 	seconds = math.max(0, math.floor(seconds))
 	return string.format("%dh %02dm %02ds", seconds // 3600, seconds // 60 % 60, seconds % 60)
 end
--- settings and presets
-do
-	local page = scrollPage(pages.Settings, 634, true)
-	local HttpService = game:GetService("HttpService")
-	heading(page, "Settings", "General and presets")
 
-	local RED, GREEN = Color3.fromRGB(240, 65, 75), Color3.fromRGB(60, 200, 110)
-	-- a circle that grows from where you click and fades away
-	local function addRipple(b)
-		local clip = make("CanvasGroup", { Size = UDim2.fromScale(1, 1) }, b)
-		make("UICorner", { CornerRadius = UDim.new(0, 10) }, clip)
-		b.MouseButton1Down:Connect(function()
-			local at = lastPoint - b.AbsolutePosition / QUALITY
-			local circle = box(clip, at.X, at.Y, 8, 8, WHITE, 0.7, 500)
-			circle.AnchorPoint = Vector2.new(0.5, 0.5)
-			local grow = TweenService:Create(circle, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{ Size = UDim2.fromOffset(520, 520), BackgroundTransparency = 1 })
-			grow.Completed:Connect(function() circle:Destroy() end)
-			grow:Play()
-		end)
-	end
-	local function action(label, x, y, w, run, tint)
-		local b = button(page, label, x, y, w, 34)
-		b.BackgroundTransparency, b.TextColor3, b.TextSize = 0.93, WHITE, 13
-		addRipple(b)
-		b.MouseEnter:Connect(function()
-			tween(b, { BackgroundColor3 = tint or WHITE, BackgroundTransparency = tint and 0.55 or 0.86 })
-		end)
-		b.MouseLeave:Connect(function() tween(b, { BackgroundColor3 = WHITE, BackgroundTransparency = 0.93 }) end)
-		b.Activated:Connect(function() run(b) end)
-		return b
-	end
-
-	toggleCard(page, "Anonymous", 30, 58, 245, Options, function(on)
-		pfp.ImageTransparency = on and 1 or 0
-		displayLabel.Text = on and "Anonymous" or player.DisplayName
-		userLabel.Text = on and "@hidden" or "@" .. player.Name
+-- keybind and presets pieces
+-- a circle that grows from where you click and fades away
+local function addRipple(b)
+	local clip = make("CanvasGroup", { Size = UDim2.fromScale(1, 1) }, b)
+	make("UICorner", { CornerRadius = UDim.new(0, 10) }, clip)
+	b.MouseButton1Down:Connect(function()
+		local at = lastPoint - b.AbsolutePosition / QUALITY
+		local circle = box(clip, at.X, at.Y, 8, 8, WHITE, 0.7, 500)
+		circle.AnchorPoint = Vector2.new(0.5, 0.5)
+		local grow = TweenService:Create(circle, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Size = UDim2.fromOffset(520, 520), BackgroundTransparency = 1 })
+		grow.Completed:Connect(function() circle:Destroy() end)
+		grow:Play()
 	end)
+end
+local keyButtons = {}
+local function setKey(key)
+	toggleKey = key
+	for _, b in ipairs(keyButtons) do b.Text = "Toggle key: " .. key.Name end
+end
+local capture = UIS.InputBegan:Connect(function(input)
+	if not capturing or input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+	capturing, keyHeld = false, true
+	setKey(input.KeyCode)
+	note(input.KeyCode.Name .. " now shows and hides the UI")
+end)
+table.insert(restore, function() capture:Disconnect() end)
 
-	-- auto rejoin after a kick or disconnect
-	local rejoining, alive = false, true
-	toggleCard(page, "Auto Rejoin", 284, 58, 245, Options)
-	local errors = game:GetService("GuiService").ErrorMessageChanged:Connect(function(message)
-		if message == "" or rejoining or not Options["Auto Rejoin"] then return end
-		rejoining = true
-		task.spawn(function()
-			while alive and Options["Auto Rejoin"] do
-				note("Disconnected, trying to rejoin")
-				task.wait(10)
-				if alive and Options["Auto Rejoin"] then
-					pcall(function() game:GetService("TeleportService"):Teleport(game.PlaceId, player) end)
-				end
-			end
-			rejoining = false
-		end)
-	end)
-	table.insert(restore, function()
-		alive = false
-		errors:Disconnect()
-	end)
-
-	-- toggle key, styled and sized like the toggles beside it
-	local keyButton = button(page, "", 30, 106, 245, 42)
+local function buildKeybind(page)
+	local keyButton = button(page, "", 30, 58, 499, 42)
 	keyButton.BackgroundTransparency, keyButton.TextColor3, keyButton.TextSize = 0.96, WHITE, 13
 	make("UIStroke", { Color = WHITE, Transparency = 0.93, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, keyButton)
 	addRipple(keyButton)
+	keyButton.MouseEnter:Connect(function() tween(keyButton, { BackgroundTransparency = 0.86 }) end)
+	keyButton.MouseLeave:Connect(function() tween(keyButton, { BackgroundTransparency = 0.96 }) end)
 	keyButton.Activated:Connect(function()
 		capturing = true
 		keyButton.Text = "Press a key..."
 	end)
-	local function setKey(key)
-		toggleKey = key
-		keyButton.Text = "Toggle key: " .. key.Name
-	end
+	table.insert(keyButtons, keyButton)
 	setKey(toggleKey)
-	local capture = UIS.InputBegan:Connect(function(input)
-		if not capturing or input.UserInputType ~= Enum.UserInputType.Keyboard then return end
-		capturing, keyHeld = false, true
-		setKey(input.KeyCode)
-		note(input.KeyCode.Name .. " now shows and hides Orbit")
-	end)
-	table.insert(restore, function() capture:Disconnect() end)
+end
+
+local function buildPresets(page)
+	local HttpService = game:GetService("HttpService")
+	local alive = true
+	table.insert(restore, function() alive = false end)
+
+	local function action(label, x, y, w, run)
+		local b = button(page, label, x, y, w, 34)
+		b.BackgroundTransparency, b.TextColor3, b.TextSize = 0.93, WHITE, 13
+		addRipple(b)
+		b.MouseEnter:Connect(function()
+			tween(b, { BackgroundTransparency = 0.86 })
+		end)
+		b.MouseLeave:Connect(function() tween(b, { BackgroundTransparency = 0.93 }) end)
+		b.Activated:Connect(function() run(b) end)
+		return b
+	end
 
 	-- presets are kept in a file on this device
 	local FILE = "orbit_presets.json"
@@ -601,7 +585,7 @@ do
 		active = name
 		setFooter(name or "Default")
 	end
-	text(page, "Presets", 30, 162, 300, 18, 14, GREY)
+	text(page, "Presets", 30, 114, 300, 18, 14, GREY)
 	local picker, refresh, autoButton, showPicked
 	local function names()
 		local list = {}
@@ -616,12 +600,12 @@ do
 		selected = list[(index - 1 + direction) % #list + 1]
 		refresh()
 	end
-	action("<", 30, 184, 40, function() step(-1) end)
-	picker = action("", 78, 184, 403, function() step(1) end)
+	action("<", 30, 136, 40, function() step(-1) end)
+	picker = action("", 78, 136, 403, function() step(1) end)
 	showPicked = makeSwapper(picker, 0, 7, 403, 13, WHITE, 30)
-	action(">", 489, 184, 40, function() step(1) end)
+	action(">", 489, 136, 40, function() step(1) end)
 
-	local nameBox = make("TextBox", { Position = UDim2.fromOffset(30, 226), Size = UDim2.fromOffset(499, 34), Text = "",
+	local nameBox = make("TextBox", { Position = UDim2.fromOffset(30, 178), Size = UDim2.fromOffset(499, 34), Text = "",
 		PlaceholderText = "Preset name", ClearTextOnFocus = false, ClipsDescendants = true, TextSize = 13,
 		Font = Enum.Font.BuilderSans, TextColor3 = WHITE, PlaceholderColor3 = GREY,
 		TextXAlignment = Enum.TextXAlignment.Left, BackgroundColor3 = WHITE, BackgroundTransparency = 0.95 }, page)
@@ -640,13 +624,13 @@ do
 		return name
 	end
 
-	action("Create", 30, 268, 161, function()
+	action("Create", 30, 220, 161, function()
 		local name = newName()
 		if not name then return end
 		store.presets[name], selected = capturePreset(), name
 		persist() refresh() setActive(name) note("Created " .. name)
-	end, GREEN)
-	action("Rename", 199, 268, 161, function()
+	end)
+	action("Rename", 199, 220, 161, function()
 		if not selected then return end
 		local name = newName()
 		if not name then return end
@@ -657,7 +641,7 @@ do
 		persist() refresh() note("Renamed to " .. name)
 	end)
 	local armed
-	action("Delete", 368, 268, 161, function(b)
+	action("Delete", 368, 220, 161, function(b)
 		if not selected then return end
 		if armed ~= selected then
 			armed, b.Text = selected, "Click again"
@@ -670,27 +654,27 @@ do
 		if active == old then setActive(nil) end
 		armed, b.Text = nil, "Delete"
 		persist() refresh() note("Deleted " .. old)
-	end, RED)
-	action("Overwrite", 30, 310, 161, function()
+	end)
+	action("Overwrite", 30, 262, 161, function()
 		if not selected then return end
 		store.presets[selected] = capturePreset()
 		persist() setActive(selected) note("Overwrote " .. selected)
 	end)
-	action("Load", 199, 310, 161, function()
+	action("Load", 199, 262, 161, function()
 		if not selected then return end
 		apply(store.presets[selected])
 		setActive(selected)
 		note("Loaded " .. selected)
 	end)
-	autoButton = action("", 368, 310, 161, function()
+	autoButton = action("", 368, 262, 161, function()
 		if not selected then return end
 		if store.auto == selected then store.auto = nil else store.auto = selected end
 		persist() refresh() note(store.auto and "Auto loads " .. selected or "Auto load off")
 	end)
 
 	-- the current config as readable JSON; copy it, or paste another over it and import
-	text(page, "Export / Import", 30, 374, 300, 18, 14, GREY)
-	local frame = box(page, 30, 396, 499, 180, WHITE, 0.95, 8)
+	text(page, "Export / Import", 30, 326, 300, 18, 14, GREY)
+	local frame = box(page, 30, 348, 499, 180, WHITE, 0.95, 8)
 	local view = make("ScrollingFrame", { Size = UDim2.fromOffset(499, 180), CanvasSize = UDim2.fromOffset(0, 180),
 		ScrollBarThickness = 3, ScrollBarImageColor3 = WHITE, ScrollBarImageTransparency = 0.6,
 		ScrollingDirection = Enum.ScrollingDirection.Y }, frame)
@@ -732,12 +716,12 @@ do
 		end
 	end)
 
-	action("Export", 30, 584, 245, function()
+	action("Export", 30, 536, 245, function()
 		showConfig()
 		local copied = setclipboard and pcall(setclipboard, shown)
 		note(copied and "Copied to clipboard" or "Copy the text from the box")
 	end)
-	action("Import", 284, 584, 245, function()
+	action("Import", 284, 536, 245, function()
 		local ok, code = pcall(HttpService.JSONDecode, HttpService, codeBox.Text)
 		if not ok or type(code) ~= "table" or code.orbit ~= 1 or type(code.name) ~= "string"
 			or type(code.values) ~= "table" then
@@ -764,10 +748,8 @@ do
 			note("Auto loaded " .. name)
 		end
 		showConfig()
-		note("Press " .. toggleKey.Name .. " to show or hide Orbit")
 	end)
 end
-show("Home")
 
 local function makeTab(name)
 	local scroll = scrollPage(pages[name], 372, true)
@@ -801,7 +783,17 @@ local function makeTab(name)
 		if callback then task.spawn(callback, value) end
 	end
 
+	-- ready-made pieces: the builder draws at fixed positions, so shift it into its slot
+	local function piece(build, top, height)
+		build(box(add(height), -30, -top, 559, top + height, WHITE, 1))
+	end
+
 	local Tab = {}
+	function Tab:CreateProfile() piece(buildProfile, 14, 184) end
+	function Tab:CreateUptime() piece(buildUptime, 228, 88) end
+	function Tab:CreateKeybind() piece(buildKeybind, 58, 42) end
+	function Tab:CreatePresets() piece(buildPresets, 114, 456) end
+	function Tab:CreateConsole() piece(buildConsole, 58, 310) end
 	function Tab:CreateSubTab(sub)
 		addTab(sub, name)
 		return makeTab(sub)
@@ -1016,18 +1008,25 @@ windowButton(674, 22, Color3.fromRGB(240, 65, 75), { 45, -45 }).Activated:Connec
 	closing = true
 end)
 
-snapshot()
-applyFade(0)
+local ready = false
+task.defer(function() note("Press " .. toggleKey.Name .. " to show or hide the UI") end)
 
 local MAX_TILT = 1.5 -- degrees
 local tilt, tiltSpeed = Vector2.zero, Vector2.zero
 
 RunService:BindToRenderStep("GridPanel", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	if not ready then
+		ready = true
+		snapshot()
+		applyFade(0)
+	end
 	if UIS:IsKeyDown(toggleKey) then keyPressed() else keyHeld = false end
 	-- uses the server script's start time if present, otherwise an estimate
 	local started = workspace:GetAttribute("ServerStarted")
-	scriptTime.Text = format(os.clock() - scriptStart)
-	serverTime.Text = format(started and workspace:GetServerTimeNow() - started or workspace.DistributedGameTime)
+	if scriptTime then
+		scriptTime.Text = format(os.clock() - scriptStart)
+		serverTime.Text = format(started and workspace:GetServerTimeNow() - started or workspace.DistributedGameTime)
+	end
 	stepFade(dt)
 	if alpha ~= target then
 		alpha = target > alpha and math.min(1, alpha + dt / 0.35) or math.max(0, alpha - dt / 0.35)
