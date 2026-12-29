@@ -1,7 +1,7 @@
 local Library = {}
 
 local function createIncognito(settings, player, ID)
-	local alias = { name = settings.Name or "Anonymous", user = settings.UserName or "hidden" }
+	local alias = { name = settings.Name or "hidden", user = settings.UserName or "hidden" }
 	local FILE = ID .. "_incognito.txt"
 	local DARK, LIGHT = Color3.fromRGB(28, 29, 34), Color3.fromRGB(215, 215, 222)
 	local enabled, session = false, 0
@@ -21,17 +21,17 @@ local function createIncognito(settings, player, ID)
 	function api.draw(parent, z)
 		local icon = shape(parent, 0.5, 0.5, 1, 1, DARK, z, 0.5)
 		icon.Name = "IncognitoIcon"
-		shape(icon, 0.5, 0.29, 0.36, 0.24, LIGHT, z + 1, 0.25)
-		shape(icon, 0.5, 0.42, 0.68, 0.07, LIGHT, z + 1, 0.5)
-		for _, x in ipairs({ 0.34, 0.66 }) do
-			shape(icon, x, 0.65, 0.24, 0.24, LIGHT, z + 1, 0.5)
-			shape(icon, x, 0.65, 0.14, 0.14, DARK, z + 2, 0.5)
-		end
-		shape(icon, 0.5, 0.62, 0.1, 0.05, LIGHT, z + 1, 0.5)
+		local mark = Instance.new("TextLabel")
+		mark.Size, mark.BackgroundTransparency, mark.ZIndex = UDim2.fromScale(1, 1), 1, z + 1
+		mark.Text, mark.TextColor3, mark.TextScaled = "?", LIGHT, true
+		mark.Font = Enum.Font.BuilderSansBold
+		local padding = Instance.new("UIPadding")
+		padding.PaddingTop, padding.PaddingBottom = UDim.new(0.18, 0), UDim.new(0.18, 0)
+		padding.Parent = mark
+		mark.Parent = icon
 		return icon
 	end
 
-	-- change a property but remember the real value
 	local function put(object, property, fake)
 		if object[property] == fake then return end
 		originals[object] = originals[object] or {}
@@ -87,7 +87,6 @@ local function createIncognito(settings, player, ID)
 		for _, object in ipairs(root:GetDescendants()) do visit(object) end
 	end
 
-	-- hive signs, platforms and any other world text
 	local function world(object)
 		if not (object:IsA("TextLabel") or object:IsA("TextButton")) then return end
 		local function update()
@@ -98,7 +97,6 @@ local function createIncognito(settings, player, ID)
 		update()
 	end
 
-	-- one row of the Roblox menu's people list
 	local function refreshRow(left)
 		local names, avatar = left:FindFirstChild("NameContainer"), left:FindFirstChild("Avatar")
 		local display = names and names:FindFirstChild("DisplayName")
@@ -742,7 +740,7 @@ end
 local keyButtons = {}
 local function setKey(key)
 	toggleKey = key
-	for _, b in ipairs(keyButtons) do b.Text = "Toggle key: " .. key.Name end
+	for _, b in ipairs(keyButtons) do b.Text = key.Name end
 end
 local capture = UIS.InputBegan:Connect(function(input)
 	if not capturing or input.UserInputType ~= Enum.UserInputType.Keyboard then return end
@@ -878,9 +876,9 @@ local function makeTab(name)
 		mark(title, frame, nil, nil, "section")
 	end
 	function Tab:CreateIncognitoToggle()
-		local frame = add(42, true)
-		local _, set = toggleCard(frame, "Incognito", 0, 0, 245, {}, incognito.set)
-		registry.Incognito = nil -- keep it out of presets
+		local frame = add(42)
+		local _, set = toggleCard(frame, "Incognito", 0, 0, 499, {}, incognito.set)
+		registry.Incognito = nil
 		incognito.onChange(function(on) set(on, true) end)
 		mark("Incognito", frame)
 	end
