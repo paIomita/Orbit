@@ -533,224 +533,6 @@ local function buildKeybind(page)
 	setKey(toggleKey)
 end
 
-local function buildPresets(page)
-	local HttpService = game:GetService("HttpService")
-	local alive = true
-	table.insert(restore, function() alive = false end)
-
-	local function action(label, x, y, w, run)
-		local b = button(page, label, x, y, w, 34)
-		b.BackgroundTransparency, b.TextColor3, b.TextSize = 0.93, WHITE, 13
-		addRipple(b)
-		b.MouseEnter:Connect(function()
-			tween(b, { BackgroundTransparency = 0.86 })
-		end)
-		b.MouseLeave:Connect(function() tween(b, { BackgroundTransparency = 0.93 }) end)
-		b.Activated:Connect(function() run(b) end)
-		return b
-	end
-
-	-- presets are kept in a file on this device
-	local FILE = "orbit_presets.json"
-	local store = { presets = {}, auto = nil }
-	pcall(function()
-		local saved = HttpService:JSONDecode(readfile(FILE))
-		if type(saved.presets) == "table" then
-			store.presets, store.auto = saved.presets, saved.auto
-		end
-	end)
-	local function persist()
-		local ok = pcall(function() writefile(FILE, HttpService:JSONEncode(store)) end)
-		if not ok then note("Could not save presets to a file") end
-	end
-
-	local function capturePreset()
-		local data = { key = toggleKey.Name, values = {} }
-		for name, entry in pairs(registry) do data.values[name] = entry.get() end
-		return data
-	end
-	local function apply(data)
-		local function one(name)
-			local entry, value = registry[name], data.values[name]
-			if entry and type(value) == type(entry.get()) and value ~= entry.get() then entry.set(value) end
-		end
-		for name in pairs(data.values) do one(name) end
-		local ok, key = pcall(function() return Enum.KeyCode[data.key] end)
-		if ok and key then setKey(key) end
-	end
-
-	local selected, active
-	local function setActive(name)
-		if name == active then return end
-		active = name
-		setFooter(name or "Default")
-	end
-	text(page, "Presets", 30, 114, 300, 18, 14, GREY)
-	local picker, refresh, autoButton, showPicked
-	local function names()
-		local list = {}
-		for name in pairs(store.presets) do table.insert(list, name) end
-		table.sort(list)
-		return list
-	end
-	local function step(direction)
-		local list = names()
-		if #list == 0 then return end
-		local index = table.find(list, selected) or 1
-		selected = list[(index - 1 + direction) % #list + 1]
-		refresh()
-	end
-	action("<", 30, 136, 40, function() step(-1) end)
-	picker = action("", 78, 136, 403, function() step(1) end)
-	showPicked = makeSwapper(picker, 0, 7, 403, 13, WHITE, 30)
-	action(">", 489, 136, 40, function() step(1) end)
-
-	local nameBox = make("TextBox", { Position = UDim2.fromOffset(30, 178), Size = UDim2.fromOffset(499, 34), Text = "",
-		PlaceholderText = "Preset name", ClearTextOnFocus = false, ClipsDescendants = true, TextSize = 13,
-		Font = Enum.Font.BuilderSans, TextColor3 = WHITE, PlaceholderColor3 = GREY,
-		TextXAlignment = Enum.TextXAlignment.Left, BackgroundColor3 = WHITE, BackgroundTransparency = 0.95 }, page)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, nameBox)
-	make("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, nameBox)
-
-	function refresh()
-		if not store.presets[selected] then selected = names()[1] end
-		showPicked("", selected or "No presets yet")
-		autoButton.Text = selected and store.auto == selected and "Auto load: on" or "Auto load: off"
-	end
-	local function newName()
-		local name = nameBox.Text:match("^%s*(.-)%s*$"):sub(1, 30)
-		if name == "" then nameBox:CaptureFocus() return nil end
-		if store.presets[name] then note("That name is already used") return nil end
-		return name
-	end
-
-	action("Create", 30, 220, 161, function()
-		local name = newName()
-		if not name then return end
-		store.presets[name], selected = capturePreset(), name
-		persist() refresh() setActive(name) note("Created " .. name)
-	end)
-	action("Rename", 199, 220, 161, function()
-		if not selected then return end
-		local name = newName()
-		if not name then return end
-		store.presets[name], store.presets[selected] = store.presets[selected], nil
-		if store.auto == selected then store.auto = name end
-		if active == selected then setActive(name) end
-		selected = name
-		persist() refresh() note("Renamed to " .. name)
-	end)
-	local armed
-	action("Delete", 368, 220, 161, function(b)
-		if not selected then return end
-		if armed ~= selected then
-			armed, b.Text = selected, "Click again"
-			task.delay(3, function() armed, b.Text = nil, "Delete" end)
-			return
-		end
-		local old = selected
-		store.presets[old] = nil
-		if store.auto == old then store.auto = nil end
-		if active == old then setActive(nil) end
-		armed, b.Text = nil, "Delete"
-		persist() refresh() note("Deleted " .. old)
-	end)
-	action("Overwrite", 30, 262, 161, function()
-		if not selected then return end
-		store.presets[selected] = capturePreset()
-		persist() setActive(selected) note("Overwrote " .. selected)
-	end)
-	action("Load", 199, 262, 161, function()
-		if not selected then return end
-		apply(store.presets[selected])
-		setActive(selected)
-		note("Loaded " .. selected)
-	end)
-	autoButton = action("", 368, 262, 161, function()
-		if not selected then return end
-		if store.auto == selected then store.auto = nil else store.auto = selected end
-		persist() refresh() note(store.auto and "Auto loads " .. selected or "Auto load off")
-	end)
-
-	-- the current config as readable JSON; copy it, or paste another over it and import
-	text(page, "Export / Import", 30, 326, 300, 18, 14, GREY)
-	local frame = box(page, 30, 348, 499, 180, WHITE, 0.95, 8)
-	local view = make("ScrollingFrame", { Size = UDim2.fromOffset(499, 180), CanvasSize = UDim2.fromOffset(0, 180),
-		ScrollBarThickness = 3, ScrollBarImageColor3 = WHITE, ScrollBarImageTransparency = 0.6,
-		ScrollingDirection = Enum.ScrollingDirection.Y }, frame)
-	local codeBox = make("TextBox", { Size = UDim2.fromOffset(495, 180), Text = "", ClearTextOnFocus = false,
-		MultiLine = true, TextWrapped = true, TextSize = 13, Font = Enum.Font.Code, TextColor3 = WHITE,
-		TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top }, view)
-	make("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10),
-		PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, codeBox)
-	codeBox:GetPropertyChangedSignal("Text"):Connect(function()
-		local rows = 0
-		for line in (codeBox.Text .. "\n"):gmatch("([^\n]*)\n") do
-			rows += math.max(1, math.ceil(#line / 60))
-		end
-		local height = math.max(180, rows * 13 + 30)
-		codeBox.Size, view.CanvasSize = UDim2.fromOffset(495, height), UDim2.fromOffset(0, height)
-	end)
-
-	local function configText()
-		local function quote(value) return HttpService:JSONEncode(value) end
-		local data, keys, lines = capturePreset(), {}, {}
-		for name in pairs(data.values) do table.insert(keys, name) end
-		table.sort(keys)
-		for i, name in ipairs(keys) do
-			lines[i] = "    " .. quote(name) .. ": " .. tostring(data.values[name])
-		end
-		return '{\n  "orbit": 1,\n  "name": ' .. quote(selected or "My preset") .. ',\n  "key": ' .. quote(data.key)
-			.. ',\n  "values": {\n' .. table.concat(lines, ",\n") .. "\n  }\n}"
-	end
-	local shown = ""
-	local function showConfig()
-		shown = configText()
-		codeBox.Text = shown
-	end
-	-- keeps the box up to date, but never overwrites something you typed or pasted
-	task.spawn(function()
-		while alive do
-			task.wait(1)
-			if codeBox.Text == shown and not codeBox:IsFocused() and configText() ~= shown then showConfig() end
-		end
-	end)
-
-	action("Export", 30, 536, 245, function()
-		showConfig()
-		local copied = setclipboard and pcall(setclipboard, shown)
-		note(copied and "Copied to clipboard" or "Copy the text from the box")
-	end)
-	action("Import", 284, 536, 245, function()
-		local ok, code = pcall(HttpService.JSONDecode, HttpService, codeBox.Text)
-		if not ok or type(code) ~= "table" or code.orbit ~= 1 or type(code.name) ~= "string"
-			or type(code.values) ~= "table" then
-			note("That is not an Orbit preset")
-			return
-		end
-		local base = code.name:sub(1, 30)
-		local name = base
-		while store.presets[name] do name ..= " copy" end
-		local data = { key = code.key, values = code.values }
-		store.presets[name], selected = data, name
-		apply(data)
-		persist() refresh() showConfig() setActive(name) note("Imported " .. name)
-	end)
-	refresh()
-
-	task.defer(function()
-		local name = store.auto
-		if name and store.presets[name] then
-			selected = name
-			apply(store.presets[name])
-			refresh()
-			setActive(name)
-			note("Auto loaded " .. name)
-		end
-		showConfig()
-	end)
-end
-
 local function makeTab(name)
 	local scroll = scrollPage(pages[name], 372, true)
 	local items = {}
@@ -792,7 +574,6 @@ local function makeTab(name)
 	function Tab:CreateProfile() piece(buildProfile, 14, 184) end
 	function Tab:CreateUptime() piece(buildUptime, 228, 88) end
 	function Tab:CreateKeybind() piece(buildKeybind, 58, 42) end
-	function Tab:CreatePresets() piece(buildPresets, 114, 456) end
 	function Tab:CreateConsole() piece(buildConsole, 58, 310) end
 	function Tab:CreateSubTab(sub)
 		addTab(sub, name)
@@ -809,18 +590,87 @@ local function makeTab(name)
 		if o.Default then set(true, true) end
 		return { Set = set }
 	end
-	function Tab:CreateButton(o)
-		local b = button(add(36), o.Name, 0, 0, 499, 36)
-		b.BackgroundTransparency, b.TextColor3, b.TextSize = 0.92, WHITE, 14
+	local function newButton(parent, o, x, w)
+		local b = button(parent, o.Name, x, 0, w, 36)
+		b.BackgroundTransparency, b.TextColor3, b.TextSize = 0.93, WHITE, 13
+		addRipple(b)
+		b.MouseEnter:Connect(function() tween(b, { BackgroundTransparency = 0.86 }) end)
+		b.MouseLeave:Connect(function() tween(b, { BackgroundTransparency = 0.93 }) end)
 		b.Activated:Connect(function() run(o.Callback) end)
+		return { SetText = function(value) b.Text = value end }
+	end
+	function Tab:CreateButton(o) return newButton(add(36), o, 0, 499) end
+	-- a row split into equal columns, filled from left to right
+	function Tab:CreateRow(columns)
+		local frame, used = add(36), 0
+		local w = (499 - (columns - 1) * 8) / columns
+		local Row = {}
+		function Row:CreateButton(o)
+			assert(used < columns, "this row is full")
+			used += 1
+			return newButton(frame, o, (used - 1) * (w + 8), w)
+		end
+		return Row
+	end
+	-- "<  name  >" picker
+	function Tab:CreateSelector(o)
+		local frame = add(36)
+		local options, index = o.Options or {}, 1
+		local middle = newButton(frame, { Name = "", Callback = function() end }, 48, 403)
+		local shown = frame:FindFirstChildWhichIsA("TextButton")
+		local swap = makeSwapper(shown, 0, 8, 403, 13, WHITE, 30)
+		local function draw() swap("", options[index] or o.Empty or "Nothing yet") end
+		local function step(direction)
+			if #options == 0 then return end
+			index = (index - 1 + direction) % #options + 1
+			draw()
+			run(o.Callback, options[index])
+		end
+		newButton(frame, { Name = "<", Callback = function() step(-1) end }, 0, 40)
+		newButton(frame, { Name = ">", Callback = function() step(1) end }, 459, 40)
+		shown.Activated:Connect(function() step(1) end)
+		draw()
+		return {
+			Get = function() return options[index] end,
+			Set = function(list, selected)
+				options, index = list, table.find(list, selected) or 1
+				draw()
+			end,
+		}
 	end
 	function Tab:CreateTextbox(o)
-		local field = make("TextBox", { Size = UDim2.fromOffset(499, 34), Text = "", PlaceholderText = o.Name,
-			ClearTextOnFocus = false, ClipsDescendants = true, TextSize = 13, Font = Enum.Font.BuilderSans,
-			TextColor3 = WHITE, PlaceholderColor3 = GREY, BackgroundColor3 = WHITE, BackgroundTransparency = 0.95 }, add(34))
-		make("UICorner", { CornerRadius = UDim.new(0, 8) }, field)
+		local height = o.Height or 34
+		local frame = box(add(height), 0, 0, 499, height, WHITE, 0.95, 8)
+		local view = make("ScrollingFrame", { Size = UDim2.fromOffset(499, height), CanvasSize = UDim2.new(),
+			ScrollBarThickness = o.Multiline and 3 or 0, ScrollBarImageColor3 = WHITE, ScrollBarImageTransparency = 0.6,
+			ScrollingDirection = Enum.ScrollingDirection.Y }, frame)
+		local field = make("TextBox", { Size = UDim2.fromOffset(495, height), Text = o.Default or "",
+			PlaceholderText = o.Name or "", ClearTextOnFocus = false, ClipsDescendants = true, TextSize = 13,
+			MultiLine = o.Multiline == true, TextWrapped = o.Multiline == true,
+			Font = o.Multiline and Enum.Font.Code or Enum.Font.BuilderSans, TextColor3 = WHITE, PlaceholderColor3 = GREY,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = o.Multiline and Enum.TextYAlignment.Top or Enum.TextYAlignment.Center }, view)
+		local pad = UDim.new(0, o.Multiline and 10 or 0)
+		make("UIPadding", { PaddingTop = pad, PaddingBottom = pad, PaddingLeft = UDim.new(0, 10),
+			PaddingRight = UDim.new(0, 10) }, field)
+		local function fit()
+			if not o.Multiline then return end
+			local lines = 0
+			for line in (field.Text .. "\n"):gmatch("([^\n]*)\n") do
+				lines += math.max(1, math.ceil(#line / 60))
+			end
+			local tall = math.max(height, lines * 13 + 30)
+			field.Size, view.CanvasSize = UDim2.fromOffset(495, tall), UDim2.fromOffset(0, tall)
+		end
+		field:GetPropertyChangedSignal("Text"):Connect(fit)
 		field.FocusLost:Connect(function() run(o.Callback, field.Text) end)
-		return { Get = function() return field.Text end }
+		fit()
+		return {
+			Get = function() return field.Text end,
+			Set = function(value) field.Text = value end,
+			IsFocused = function() return field:IsFocused() end,
+			Focus = function() field:CaptureFocus() end,
+		}
 	end
 	function Tab:CreateSlider(o)
 		local frame = add(40)
@@ -888,6 +738,21 @@ function Window:CreateTab(name, image)
 	return makeTab(name)
 end
 function Window:Log(message) note(message) end
+-- every toggle, slider and dropdown value, plus the toggle key
+function Window:GetConfig()
+	local data = { key = toggleKey.Name, values = {} }
+	for name, entry in pairs(registry) do data.values[name] = entry.get() end
+	return data
+end
+function Window:LoadConfig(data)
+	for name, value in pairs(data.values or {}) do
+		local entry = registry[name]
+		if entry and type(value) == type(entry.get()) and value ~= entry.get() then entry.set(value) end
+	end
+	local ok, key = pcall(function() return Enum.KeyCode[data.key] end)
+	if ok and key then setKey(key) end
+end
+function Window:SetPresetName(name) setFooter(name or "Default") end
 function Window:OnClose(callback) table.insert(restore, callback) end
 
 -- show, hide, close with fades
