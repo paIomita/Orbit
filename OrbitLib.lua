@@ -21,22 +21,15 @@ local function createIncognito(settings, player, ID)
 	function api.draw(parent, z)
 		local icon = shape(parent, 0.5, 0.5, 1, 1, DARK, z, 0.5)
 		icon.Name = "IncognitoIcon"
-		local parts = {}
-		local function dot(x, y, size)
-			table.insert(parts, { frame = shape(icon, x, y, size, size, LIGHT, z + 1, 0.5), y = y })
-		end
-		for i = 0, 30 do
-			local a = math.rad(180 + 225 * i / 30)
-			dot(0.5 + 0.16 * math.cos(a), 0.37 + 0.16 * math.sin(a), 0.1)
-		end
-		local from, bend, to = Vector2.new(0.613, 0.483), Vector2.new(0.5, 0.596), Vector2.new(0.5, 0.66)
-		for i = 1, 12 do
-			local t = i / 12
-			local point = from:Lerp(bend, t):Lerp(bend:Lerp(to, t), t)
-			dot(point.X, point.Y, 0.1)
-		end
-		dot(0.5, 0.815, 0.14)
-		return icon, parts
+		local mark = Instance.new("TextLabel")
+		mark.Size, mark.BackgroundTransparency, mark.ZIndex = UDim2.fromScale(1, 1), 1, z + 1
+		mark.Text, mark.TextColor3, mark.TextScaled = "?", LIGHT, true
+		mark.Font = Enum.Font.BuilderSansBold
+		local padding = Instance.new("UIPadding")
+		padding.PaddingTop, padding.PaddingBottom = UDim.new(0.18, 0), UDim.new(0.18, 0)
+		padding.Parent = mark
+		mark.Parent = icon
+		return icon
 	end
 
 	local function put(object, property, fake)
@@ -659,17 +652,13 @@ local function buildProfile(home)
 	make("UIStroke", { Color = WHITE, Transparency = 0.8, Thickness = 1.5 }, pfp)
 	local display = text(home, "", 0, 136, 559, 40, 34, WHITE, Enum.Font.BuilderSansBold, center)
 	local user = text(home, "", 0, 176, 559, 22, 16, GREY, nil, center)
-	local icon, parts = incognito.draw(pfp, 3)
-	local base, shine = Color3.fromRGB(175, 175, 182), Color3.new(1, 1, 1)
-	local shimmer = RunService.RenderStepped:Connect(function()
-		if not icon.Visible then return end
-		local now = os.clock() % (SHIMMER_TIME + SHIMMER_PAUSE)
-		for _, part in ipairs(parts) do
-			local progress = math.clamp((now - part.y * 0.7) / 1.1, 0, 1)
-			part.frame.BackgroundColor3 = base:Lerp(shine, math.sin(progress * math.pi) ^ 2)
-		end
+	local icon = incognito.draw(pfp, 3)
+	incognito.onChange(function(on)
+		pfp.Image = on and "" or avatar
+		icon.Visible = on
+		display.Text = on and incognito.alias.name or player.DisplayName
+		user.Text = "@" .. (on and incognito.alias.user or player.Name)
 	end)
-	table.insert(restore, function() shimmer:Disconnect() end)
 end
 local timers = {}
 local function odometer(parent, w, h)
