@@ -23,7 +23,11 @@ local function createIncognito(settings, player, ID)
 		icon.Name = "IncognitoIcon"
 		local parts = {}
 		local function dot(x, y, size)
-			table.insert(parts, { frame = shape(icon, x, y, size, size, LIGHT, z + 1, 0.5), y = y })
+		    local scale = 0.85
+		    x = 0.5 + (x - 0.5) * scale
+		    y = 0.5 + (y - 0.5) * scale
+		    size = size * scale
+		    table.insert(parts, { frame = shape(icon, x, y, size, size, LIGHT, z + 1, 0.5), y = y })
 		end
 		-- the hook
 		for i = 0, 30 do
