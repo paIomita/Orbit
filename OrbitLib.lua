@@ -475,6 +475,47 @@ local function buildProfile(home)
 	text(home, "@" .. player.Name, 0, 176, 559, 22, 16, GREY, nil, center)
 end
 local timers = {}
+-- digits on wheels that roll to their new value
+local function odometer(parent, w, h)
+	local TextService = game:GetService("TextService")
+	local holder = make("CanvasGroup", { Size = UDim2.fromOffset(w, h) }, parent)
+	local shape, wheels = nil, {}
+	local function width(character)
+		return TextService:GetTextSize(character, 28, Enum.Font.BuilderSans, Vector2.new(200, 50)).X
+	end
+	return function(value)
+		local newShape = (value:gsub("%d", "0"))
+		if newShape ~= shape then
+			shape, wheels = newShape, {}
+			for _, child in ipairs(holder:GetChildren()) do child:Destroy() end
+			local x = w / 2
+			for character in newShape:gmatch(".") do x -= width(character) / 2 end
+			for i = 1, #newShape do
+				local character = newShape:sub(i, i)
+				local size = width(character)
+				if character == "0" then
+					local cell = box(holder, x, (h - 32) / 2, size, 32, WHITE, 1)
+					cell.ClipsDescendants = true
+					local wheel = box(cell, 0, 0, size, 320, WHITE, 1)
+					for digit = 0, 9 do
+						text(wheel, tostring(digit), 0, digit * 32, size, 32, 28, WHITE, nil, center)
+					end
+					wheels[i] = { frame = wheel, digit = 0 }
+				else
+					text(holder, character, x, (h - 32) / 2, size, 32, 28, WHITE, nil, center)
+				end
+				x += size
+			end
+		end
+		for i, wheel in pairs(wheels) do
+			local digit = tonumber(value:sub(i, i))
+			if digit ~= wheel.digit then
+				wheel.digit = digit
+				tween(wheel.frame, { Position = UDim2.fromOffset(0, -digit * 32) }, 0.6)
+			end
+		end
+	end
+end
 local function format(seconds)
 	seconds = math.max(0, math.floor(seconds))
 	return string.format("%dh %02dm %02ds", seconds // 3600, seconds // 60 % 60, seconds % 60)
@@ -568,7 +609,14 @@ local function makeTab(name)
 		text(frame, o.Title or "Timer", 0, 0, 245, 20, 15, GREY, nil, center)
 		local pill = box(frame, 0, 26, 245, 62, WHITE, 0.95, 31)
 		make("UIStroke", { Color = WHITE, Transparency = 0.9, Thickness = 1.5 }, pill)
-		local label = text(pill, "", 0, 0, 245, 62, 28, WHITE, nil, center)
+		local display
+		if o.Animation == "Slide" then
+			display = odometer(pill, 245, 62)
+		else
+			local label = text(pill, "", 0, 0, 245, 62, 28, WHITE, nil, center)
+			display = function(value) label.Text = value end
+		end
+		local intro -- when the first value arrived
 		local elapsed, since, finished = 0, os.clock(), false
 		local function passed() return elapsed + (since and os.clock() - since or 0) end
 		table.insert(timers, function()
@@ -585,7 +633,12 @@ local function makeTab(name)
 			else
 				value = passed()
 			end
-			label.Text = value and (o.Format or format)(value) or "--"
+			if value and o.Animation == "Count" then
+				intro = intro or os.clock()
+				local t = math.min(1, (os.clock() - intro) / (o.Duration or 2.5))
+				value = math.floor(value * (1 - (1 - t) ^ 4))
+			end
+			display(value and (o.Format or format)(value) or "--")
 		end)
 		return {
 			Pause = function() elapsed, since = passed(), nil end,
