@@ -16,7 +16,7 @@ local player = Players.LocalPlayer
 local env = getgenv and getgenv() or _G
 if env.OrbitCleanup then pcall(env.OrbitCleanup) end
 local scriptStart = os.clock()
-local QUALITY = 2 -- render resolution multiplier
+local QUALITY = 2 -- canvas resolution, matched to the panel's on-screen size every frame
 local LOGO_FALLBACK = 91526257992699 -- used if your executor cannot load the built-in logo
 -- Solar icons, asset IDs from github.com/Footagesus/Icons
 local ICONS = { home = 113192541185690, gather = 72725988750510, combat = 71617062045171, quests = 110145863290341,
@@ -72,7 +72,7 @@ local function icon(parent, name, x, y, size, color)
 end
 
 local root = box(gui, 0, 0, WIDTH, HEIGHT, WHITE, 1)
-make("UIScale", { Scale = QUALITY }, root)
+local rootScale = make("UIScale", { Scale = QUALITY }, root)
 
 -- solid background, faint arcs and a soft glow, all kept off the sidebar
 -- a CanvasGroup clips to its rounded corners, so nothing leaks past them
@@ -83,7 +83,7 @@ local content = box(background, 161, 0, WIDTH - 161, HEIGHT, WHITE, 1)
 content.ClipsDescendants = true
 for i, radius in ipairs({ 420, 500, 590 }) do
 	local arc = box(content, 560 - radius, 520 - radius, radius * 2, radius * 2, WHITE, 1, radius)
-	make("UIStroke", { Color = WHITE, Transparency = 0.955 + i * 0.01 }, arc)
+	make("UIStroke", { Color = WHITE, Transparency = 0.97 + i * 0.006, Thickness = 2 }, arc)
 end
 local glow = box(content, 0, 0, 0, 0, WHITE, 1)
 glow.ZIndex = 3
@@ -95,8 +95,8 @@ local glowAt = Vector2.new(280, 216)
 
 -- sidebar
 local outline = box(root, 1, 1, WIDTH - 2, HEIGHT - 2, WHITE, 1, 13)
-make("UIStroke", { Color = WHITE, Transparency = 0.85 }, outline)
-box(root, 160, 0, 1, HEIGHT, WHITE, 0.88)
+make("UIStroke", { Color = WHITE, Transparency = 0.9, Thickness = 1.5 }, outline)
+box(root, 160, 0, 2, HEIGHT, WHITE, 0.93)
 -- shimmering title, spaced out and centred over the buttons
 local SHIMMER_TIME, SHIMMER_PAUSE = 1.8, 0.3
 local BASE_LETTER, SHINE_LETTER = Color3.fromRGB(150, 150, 155), Color3.fromRGB(235, 235, 240)
@@ -129,7 +129,7 @@ local function updateShimmer()
 	end
 end
 
-box(root, 14, 388, 132, 1, WHITE, 0.88)
+box(root, 14, 388, 132, 2, WHITE, 0.93)
 -- footer: letters that change slide up and out while the new ones slide in from below
 local setFooter, makeSwapper
 do
@@ -269,7 +269,7 @@ local function relayout()
 	end
 	for group, line in pairs(guides) do
 		tween(line, { Position = UDim2.fromOffset(31, spots[group].y + 33),
-			BackgroundTransparency = open[group] and 0.85 or 1 }, 0.3)
+			BackgroundTransparency = open[group] and 0.91 or 1 }, 0.3)
 	end
 	-- a folded sub-page keeps its group lit
 	place(highlight, spots[current] or spots[PARENT[current]], 0.35)
@@ -329,7 +329,7 @@ local function addTab(name, parent, image)
 		if not GROUPS[parent] then
 			GROUPS[parent], open[parent] = {}, false
 			chevrons[parent] = icon(tabs[parent].button, "chevron", 72, 8, 14, GREY)
-			guides[parent] = box(root, 31, 0, 1, 54, WHITE, 1)
+			guides[parent] = box(root, 31, 0, 2, 54, WHITE, 1)
 		end
 		table.insert(GROUPS[parent], name)
 		table.insert(ORDER, table.find(ORDER, parent) + #GROUPS[parent], name)
@@ -408,7 +408,7 @@ end
 local function toggleCard(page, name, x, y, w, store, onChange)
 	local card = button(page, "", x, y, w, 42)
 	card.BackgroundTransparency = 0.96
-	make("UIStroke", { Color = WHITE, Transparency = 0.9, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, card)
+	make("UIStroke", { Color = WHITE, Transparency = 0.93, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, card)
 	local label = text(card, name, 10, 0, w - 54, 42, 13)
 	label.TextWrapped = true
 	local track = box(card, w - 40, 12, 32, 18, WHITE, 0.85, 9)
@@ -467,14 +467,14 @@ local pfp = make("ImageLabel", { Position = UDim2.fromOffset(225, 14), Size = UD
 	Image = "rbxthumb://type=AvatarHeadShot&id=" .. player.UserId .. "&w=150&h=150",
 	BackgroundColor3 = WHITE, BackgroundTransparency = 0.94 }, home)
 make("UICorner", { CornerRadius = UDim.new(1, 0) }, pfp)
-make("UIStroke", { Color = WHITE, Transparency = 0.7 }, pfp)
+make("UIStroke", { Color = WHITE, Transparency = 0.8, Thickness = 1.5 }, pfp)
 local displayLabel = text(home, player.DisplayName, 0, 136, 559, 40, 34, WHITE, Enum.Font.BuilderSansBold, center)
 local userLabel = text(home, "@" .. player.Name, 0, 176, 559, 22, 16, GREY, nil, center)
 
 local function timer(title, x)
 	text(home, title, x, 228, 230, 20, 15, GREY, nil, center)
 	local pill = box(home, x, 254, 230, 62, WHITE, 0.95, 31)
-	make("UIStroke", { Color = WHITE, Transparency = 0.85 }, pill)
+	make("UIStroke", { Color = WHITE, Transparency = 0.9, Thickness = 1.5 }, pill)
 	return text(pill, "0h 00m 00s", 0, 0, 230, 62, 28, WHITE, nil, center)
 end
 local scriptTime = timer("Script uptime", 40)
@@ -547,7 +547,7 @@ do
 	-- toggle key, styled and sized like the toggles beside it
 	local keyButton = button(page, "", 30, 106, 245, 42)
 	keyButton.BackgroundTransparency, keyButton.TextColor3, keyButton.TextSize = 0.96, WHITE, 13
-	make("UIStroke", { Color = WHITE, Transparency = 0.9, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, keyButton)
+	make("UIStroke", { Color = WHITE, Transparency = 0.93, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, keyButton)
 	addRipple(keyButton)
 	keyButton.Activated:Connect(function()
 		capturing = true
@@ -1019,7 +1019,7 @@ end)
 snapshot()
 applyFade(0)
 
-local MAX_TILT = 2.5 -- degrees
+local MAX_TILT = 1.5 -- degrees
 local tilt, tiltSpeed = Vector2.zero, Vector2.zero
 
 RunService:BindToRenderStep("GridPanel", Enum.RenderPriority.Camera.Value + 1, function(dt)
@@ -1044,6 +1044,15 @@ RunService:BindToRenderStep("GridPanel", Enum.RenderPriority.Camera.Value + 1, f
 	local viewHeight = 2 * DISTANCE * math.tan(math.rad(camera.FieldOfView) / 2)
 	local width = math.min(viewHeight * screen.X / screen.Y * 0.6, viewHeight * 0.65 * WIDTH / HEIGHT)
 	local size = Vector3.new(width, width * HEIGHT / WIDTH, 0.05)
+
+	-- a canvas much bigger than it looks on screen makes fine detail flicker while tilting
+	local onScreen = width / (viewHeight * screen.X / screen.Y) * screen.X
+	local wanted = math.clamp(math.floor(onScreen * 1.15 / WIDTH * 20 + 0.5) / 20, 1, 2)
+	if wanted ~= QUALITY then
+		QUALITY = wanted
+		rootScale.Scale = wanted
+		gui.CanvasSize = Vector2.new(WIDTH, HEIGHT) * wanted
+	end
 
 	local mouse = UIS:GetMouseLocation()
 	local goal = Vector2.new(math.clamp(mouse.X / screen.X * 2 - 1, -1, 1), math.clamp(mouse.Y / screen.Y * 2 - 1, -1, 1))
