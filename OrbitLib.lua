@@ -1124,6 +1124,7 @@ end
 local function makeTab(name)
 	local scroll = scrollPage(pages[name], SCROLLH, true)
 	local items = {}
+	local lastLeft, lastRight
 	local function reflow()
 		local left, right = 12, 12
 		for _, item in ipairs(items) do
@@ -1144,6 +1145,21 @@ local function makeTab(name)
 				right = left
 			end
 			tween(item.frame, { Position = UDim2.fromOffset(x, y) }, 0.25)
+			if item.column == 1 or not item.half then
+				lastLeft = item
+			end
+			if item.column == 2 or not item.half then
+				lastRight = item
+			end
+		end
+		local short, diff = nil, left - right
+		if diff > 40 then
+			short, diff = lastRight, diff
+		elseif diff < -40 then
+			short, diff = lastLeft, -diff
+		end
+		if short and short.frame.Parent then
+			tween(short.frame, { Size = UDim2.fromOffset(short.frame.Size.X.Offset, short.frame.Size.Y.Offset + diff) }, 0.25)
 		end
 		tween(scroll, { CanvasSize = UDim2.fromOffset(0, math.max(left, right) + 12) }, 0.25)
 	end
@@ -1580,7 +1596,7 @@ function Window:OpenPanel(o)
 	local wide, tall = 600, HEIGHT - 60
 	local overlay = make("CanvasGroup", { Size = UDim2.fromOffset(WIDTH, HEIGHT), GroupTransparency = 1, ZIndex = 20 }, root)
 	local scrim = make("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
-		BackgroundTransparency = 0.25 }, overlay)
+		BackgroundTransparency = 0.08 }, overlay)
 	make("UICorner", { CornerRadius = UDim.new(0, 14) }, scrim)
 	scrim.Activated:Connect(function() closePanel() end)
 	local panel = make("Frame", { Position = UDim2.fromOffset((WIDTH - wide) / 2, (HEIGHT - tall) / 2),
@@ -1595,12 +1611,7 @@ function Window:OpenPanel(o)
 		bar.AnchorPoint, bar.Rotation = Vector2.new(0.5, 0.5), angle
 	end
 	closeBtn.Activated:Connect(function() closePanel() end)
-	local fieldBar = box(panel, 14, 46, wide - 28, 40, WHITE, 0.95, 10)
-	local field = make("TextBox", { Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(wide - 60, 40), Text = "",
-		PlaceholderText = "Filter...", PlaceholderColor3 = GREY, TextColor3 = WHITE, TextSize = 15,
-		Font = Enum.Font.BuilderSans, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false,
-		ClipsDescendants = true, BackgroundTransparency = 1 }, fieldBar)
-	local scroll = make("ScrollingFrame", { Position = UDim2.fromOffset(14, 98), Size = UDim2.fromOffset(wide - 28, tall - 112),
+	local scroll = make("ScrollingFrame", { Position = UDim2.fromOffset(14, 48), Size = UDim2.fromOffset(wide - 28, tall - 62),
 		CanvasSize = UDim2.new(), ScrollBarThickness = 3, ScrollBarImageColor3 = WHITE, ScrollBarImageTransparency = 0.6,
 		ScrollingDirection = Enum.ScrollingDirection.Y }, panel)
 	local pitems = {}
@@ -1636,15 +1647,6 @@ function Window:OpenPanel(o)
 		end
 		tween(scroll, { CanvasSize = UDim2.fromOffset(0, math.max(left, right) + 12) }, 0.25)
 	end
-	field:GetPropertyChangedSignal("Text"):Connect(function()
-		local value = field.Text:lower()
-		for _, item in ipairs(pitems) do
-			local match = value == "" or (item.label ~= nil and item.label:lower():find(value, 1, true) ~= nil)
-			item.visible = match
-			item.frame.Visible = match
-		end
-		preflow()
-	end)
 	local createGroup = makeGroupFactory(padd, preflow, function() end, { full = pfull, half = phalf })
 	panelOnClose = o.OnClose
 	panelOverlay = overlay
@@ -1874,18 +1876,33 @@ local function pressDrag(input)
 	local viewWidth = viewHeight * screen.X / screen.Y
 	local width = math.min(viewWidth * 0.48, viewHeight * 0.62 * WIDTH / HEIGHT) * uiScale
 	local half = Vector2.new(width / viewWidth * screen.X, width * HEIGHT / WIDTH / viewHeight * screen.Y) / 2
-		+ Vector2.new(40, 40)
+		+ Vector2.new(16, 16)
 	local center = Vector2.new(screen.X / 2 + dragOffset.X / viewWidth * screen.X,
 		screen.Y / 2 - dragOffset.Y / viewHeight * screen.Y)
 	local mouse = UIS:GetMouseLocation()
-	local bandBottom = center.Y - half.Y + 48
-	if mouse.Y >= center.Y - half.Y and mouse.Y <= bandBottom and math.abs(mouse.X - center.X) <= half.X then
-		dragState = { moved = 0 }
+	if math.abs(mouse.X - center.X) <= half.X and math.abs(mouse.Y - center.Y) <= half.Y then
+		dragState = {
+			ax = mouse.X - center.X,
+			ay = mouse.Y - center.Y,
+			vw = viewWidth,
+			vh = viewHeight,
+		}
 	end
 end
-local function startDrag()
+local function startDrag(input)
 	if alpha <= 0 or dragState or dragging or UIS:GetFocusedTextBox() then return end
-	dragState = { moved = 0 }
+	if not input or input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+	local camera = workspace.CurrentCamera
+	local screen = camera.ViewportSize
+	local viewHeight = 2 * DISTANCE * math.tan(math.rad(camera.FieldOfView) / 2)
+	local viewWidth = viewHeight * screen.X / screen.Y
+	local mouse = UIS:GetMouseLocation()
+	dragState = {
+		ax = mouse.X - screen.X / 2,
+		ay = mouse.Y - screen.Y / 2,
+		vw = viewWidth,
+		vh = viewHeight,
+	}
 end
 UIS.InputBegan:Connect(pressDrag)
 background.InputBegan:Connect(pressDrag)
@@ -1951,16 +1968,17 @@ local MAX_TILT = config.Tilt or 1.5
 local tilt, tiltSpeed = Vector2.zero, Vector2.zero
 
 -- corner grip: drag to rescale the whole panel
-local grip = button(root, "", WIDTH - 26, HEIGHT - 26, 22, 22)
+local grip = button(root, "", WIDTH - 30, HEIGHT - 30, 26, 26)
 grip.ZIndex = 15
 grip.BackgroundTransparency = 1
-for _, angle in ipairs({ 45, -45 }) do
-	local bar = box(grip, 11, 11, 12, 2, GREY, 0.4, 1)
-	bar.AnchorPoint, bar.Rotation = Vector2.new(0.5, 0.5), angle
+for i, len in ipairs({ 16, 11, 6 }) do
+	local bar = box(grip, 13 - (i - 1) * 5, 13 + (i - 1) * 5, len, 2, GREY, 0.4, 1)
+	bar.AnchorPoint, bar.Rotation = Vector2.new(0.5, 0.5), -45
 end
 grip.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
-		resizeState = { start = uiScale, acc = 0 }
+		local mouse = UIS:GetMouseLocation()
+		resizeState = { start = uiScale, mx = mouse.X, my = mouse.Y }
 	end
 end)
 grip.MouseEnter:Connect(function()
@@ -1998,15 +2016,10 @@ RunService:BindToRenderStep("GridPanel_" .. ID, Enum.RenderPriority.Camera.Value
 	end
 	if alpha == 0 then return end
 	updateShimmer()
-	if resizeState then
-		local delta = UIS:GetMouseDelta()
-		resizeState.acc += delta.X + delta.Y
-		uiScale = math.clamp(resizeState.start + resizeState.acc / 400, 0.6, 1.6)
-	end
 	local camera = workspace.CurrentCamera
 	local screen = camera.ViewportSize
 	local viewHeight = 2 * DISTANCE * math.tan(math.rad(camera.FieldOfView) / 2)
-	local width = math.min(viewHeight * screen.X / screen.Y * 0.48, viewHeight * 0.62 * WIDTH / HEIGHT) * uiScale
+	local width = math.min(viewHeight * screen.X / screen.Y * 0.48, viewHeight * 0.62 * WIDTH / HEIGHT)
 	local size = Vector3.new(width, width * HEIGHT / WIDTH, 0.05)
 
 	local onScreen = width / (viewHeight * screen.X / screen.Y) * screen.X
@@ -2019,27 +2032,27 @@ RunService:BindToRenderStep("GridPanel_" .. ID, Enum.RenderPriority.Camera.Value
 
 	local mouse = UIS:GetMouseLocation()
 	local goal = Vector2.new(math.clamp(mouse.X / screen.X * 2 - 1, -1, 1), math.clamp(mouse.Y / screen.Y * 2 - 1, -1, 1))
+	if resizeState then
+		uiScale = math.clamp(resizeState.start + (mouse.X - resizeState.mx) / 300 + (mouse.Y - resizeState.my) / 300,
+			0.6, 1.6)
+	end
 	if dragState then
-		if UIS:GetFocusedTextBox() then
+		if UIS:GetFocusedTextBox() or dragging then
 			dragState = nil
 		else
-			local delta = UIS:GetMouseDelta()
-			dragState.moved += math.abs(delta.X) + math.abs(delta.Y)
-			if (dragState.active or dragState.moved > 8) and not dragging then
-				dragState.active = true
-				local studsPerPixel = viewHeight / screen.Y
-				dragOffset += Vector2.new(delta.X, -delta.Y) * studsPerPixel
-				local maxX = math.max(0, (viewHeight * screen.X / screen.Y - size.X) / 2)
-				local maxY = math.max(0, (viewHeight - size.Y) / 2)
-				if maxX > 0 and math.abs(dragOffset.X) >= maxX * 0.8 then
-					dragOffset = Vector2.new(math.sign(dragOffset.X) * maxX, dragOffset.Y)
-				end
-				if maxY > 0 and math.abs(dragOffset.Y) >= maxY * 0.8 then
-					dragOffset = Vector2.new(dragOffset.X, math.sign(dragOffset.Y) * maxY)
-				end
-				dragOffset = Vector2.new(math.clamp(dragOffset.X, -maxX, maxX), math.clamp(dragOffset.Y, -maxY, maxY))
-				goal = tilt
+			dragOffset = Vector2.new(
+				(mouse.X - dragState.ax - screen.X / 2) / screen.X * dragState.vw,
+				(screen.Y / 2 - (mouse.Y - dragState.ay)) / screen.Y * dragState.vh)
+			local maxX = math.max(0, (viewHeight * screen.X / screen.Y - size.X) / 2)
+			local maxY = math.max(0, (viewHeight - size.Y) / 2)
+			if maxX > 0 and math.abs(dragOffset.X) >= maxX * 0.8 then
+				dragOffset = Vector2.new(math.sign(dragOffset.X) * maxX, dragOffset.Y)
 			end
+			if maxY > 0 and math.abs(dragOffset.Y) >= maxY * 0.8 then
+				dragOffset = Vector2.new(dragOffset.X, math.sign(dragOffset.Y) * maxY)
+			end
+			dragOffset = Vector2.new(math.clamp(dragOffset.X, -maxX, maxX), math.clamp(dragOffset.Y, -maxY, maxY))
+			goal = tilt
 		end
 	end
 	local step = math.min(dt, 1 / 30)
