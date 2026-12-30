@@ -864,6 +864,12 @@ end
 
 local searchIndex = {}
 -- builds the carded-group factory shared by tabs and config panels
+local function run(callback, value)
+	if callback then
+		task.spawn(callback, value)
+	end
+end
+
 local function makeGroupFactory(add, reflow, mark, sizes)
 	return function(title, full)
 		local card, item = add(34, not full)
@@ -944,8 +950,18 @@ local function makeGroupFactory(add, reflow, mark, sizes)
 		function Group:CreateSwitch(o)
 			local frame, entry = row(28, o.Name)
 			local b = flat(frame, "", 0, 0, inner, 28)
-			local label = text(b, o.Name, 8, 0, inner - 47, 28, 12)
+			local gearWidth = o.SettingsCallback and 26 or 0
+			local label = text(b, o.Name, 8, 0, inner - 47 - gearWidth, 28, 12)
 			label.TextTruncate = Enum.TextTruncate.AtEnd
+			if o.SettingsCallback then
+				local gear = button(b, "", inner - 62, 5, 24, 18)
+				gear.BackgroundTransparency = 1
+				local icon = make("ImageLabel", { Position = UDim2.fromOffset(4, 1), Size = UDim2.fromOffset(16, 16),
+					Image = "rbxassetid://10734950309", ImageColor3 = GREY, BackgroundTransparency = 1 }, gear)
+				gear.MouseEnter:Connect(function() tween(icon, { ImageColor3 = WHITE }) end)
+				gear.MouseLeave:Connect(function() tween(icon, { ImageColor3 = GREY }) end)
+				gear.Activated:Connect(function() run(o.SettingsCallback) end)
+			end
 			local track = box(b, inner - 34, 7, 28, 14, WHITE, 0.85, 7)
 			local knob = box(track, 2, 2, 10, 10, WHITE, 0, 5)
 			local on = false
@@ -1538,6 +1554,14 @@ function Window:SetVisible(value) setVisible(value) end
 function Window:Show() setVisible(true) end
 function Window:Hide() setVisible(false) end
 
+function Window:BindConfig(id, get, set)
+	registry[id] = { get = get, set = set }
+end
+
+function Window:BindConfig(id, get, set)
+	registry[id] = { get = get, set = set }
+end
+
 -- centered overlay panels, styled like the search overlay, for editing configs
 local panelOverlay, panelOnClose
 local function closePanel()
@@ -1840,6 +1864,7 @@ end
 end
 
 local dragOffset, dragState = Vector2.zero, nil
+local uiScale, resizeState = 1, nil
 local function pressDrag(input)
 	if input.UserInputType ~= Enum.UserInputType.MouseButton1 or alpha <= 0 or dragState then return end
 	if dragging or UIS:GetFocusedTextBox() then return end
@@ -1847,7 +1872,7 @@ local function pressDrag(input)
 	local screen = camera.ViewportSize
 	local viewHeight = 2 * DISTANCE * math.tan(math.rad(camera.FieldOfView) / 2)
 	local viewWidth = viewHeight * screen.X / screen.Y
-	local width = math.min(viewWidth * 0.48, viewHeight * 0.62 * WIDTH / HEIGHT)
+	local width = math.min(viewWidth * 0.48, viewHeight * 0.62 * WIDTH / HEIGHT) * uiScale
 	local half = Vector2.new(width / viewWidth * screen.X, width * HEIGHT / WIDTH / viewHeight * screen.Y) / 2
 		+ Vector2.new(40, 40)
 	local center = Vector2.new(screen.X / 2 + dragOffset.X / viewWidth * screen.X,
@@ -1877,6 +1902,7 @@ local releaseConnection = UIS.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
 		dragging = nil
 		dragState = nil
+		resizeState = nil
 	end
 end)
 
@@ -1924,6 +1950,30 @@ end
 local MAX_TILT = config.Tilt or 1.5
 local tilt, tiltSpeed = Vector2.zero, Vector2.zero
 
+-- corner grip: drag to rescale the whole panel
+local grip = button(root, "", WIDTH - 26, HEIGHT - 26, 22, 22)
+grip.ZIndex = 15
+grip.BackgroundTransparency = 1
+for _, angle in ipairs({ 45, -45 }) do
+	local bar = box(grip, 11, 11, 12, 2, GREY, 0.4, 1)
+	bar.AnchorPoint, bar.Rotation = Vector2.new(0.5, 0.5), angle
+end
+grip.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		resizeState = { start = uiScale, acc = 0 }
+	end
+end)
+grip.MouseEnter:Connect(function()
+	for _, bar in ipairs(grip:GetChildren()) do
+		if bar:IsA("Frame") then tween(bar, { BackgroundTransparency = 0 }) end
+	end
+end)
+grip.MouseLeave:Connect(function()
+	for _, bar in ipairs(grip:GetChildren()) do
+		if bar:IsA("Frame") then tween(bar, { BackgroundTransparency = 0.4 }) end
+	end
+end)
+
 RunService:BindToRenderStep("GridPanel_" .. ID, Enum.RenderPriority.Camera.Value + 1, function(dt)
 	if not ready then
 		ready = true
@@ -1948,10 +1998,15 @@ RunService:BindToRenderStep("GridPanel_" .. ID, Enum.RenderPriority.Camera.Value
 	end
 	if alpha == 0 then return end
 	updateShimmer()
+	if resizeState then
+		local delta = UIS:GetMouseDelta()
+		resizeState.acc += delta.X + delta.Y
+		uiScale = math.clamp(resizeState.start + resizeState.acc / 400, 0.6, 1.6)
+	end
 	local camera = workspace.CurrentCamera
 	local screen = camera.ViewportSize
 	local viewHeight = 2 * DISTANCE * math.tan(math.rad(camera.FieldOfView) / 2)
-	local width = math.min(viewHeight * screen.X / screen.Y * 0.6, viewHeight * 0.65 * WIDTH / HEIGHT)
+	local width = math.min(viewHeight * screen.X / screen.Y * 0.48, viewHeight * 0.62 * WIDTH / HEIGHT) * uiScale
 	local size = Vector3.new(width, width * HEIGHT / WIDTH, 0.05)
 
 	local onScreen = width / (viewHeight * screen.X / screen.Y) * screen.X
@@ -1976,6 +2031,12 @@ RunService:BindToRenderStep("GridPanel_" .. ID, Enum.RenderPriority.Camera.Value
 				dragOffset += Vector2.new(delta.X, -delta.Y) * studsPerPixel
 				local maxX = math.max(0, (viewHeight * screen.X / screen.Y - size.X) / 2)
 				local maxY = math.max(0, (viewHeight - size.Y) / 2)
+				if maxX > 0 and math.abs(dragOffset.X) >= maxX * 0.8 then
+					dragOffset = Vector2.new(math.sign(dragOffset.X) * maxX, dragOffset.Y)
+				end
+				if maxY > 0 and math.abs(dragOffset.Y) >= maxY * 0.8 then
+					dragOffset = Vector2.new(dragOffset.X, math.sign(dragOffset.Y) * maxY)
+				end
 				dragOffset = Vector2.new(math.clamp(dragOffset.X, -maxX, maxX), math.clamp(dragOffset.Y, -maxY, maxY))
 				goal = tilt
 			end
