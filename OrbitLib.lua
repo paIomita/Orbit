@@ -597,7 +597,7 @@ local function note(message)
 	for _, listener in ipairs(listeners) do listener(entry) end
 end
 local function buildConsole(parent)
-	local list = make("ScrollingFrame", { Position = UDim2.fromOffset(30, 58), Size = UDim2.fromOffset(FULLW, 310),
+	local list = make("ScrollingFrame", { Position = UDim2.fromOffset(30, 58), Size = UDim2.fromOffset(FULLW, SCROLLH - 66),
 		CanvasSize = UDim2.new(), ScrollBarThickness = 3, ScrollBarImageColor3 = WHITE,
 		ScrollBarImageTransparency = 0.6, BackgroundColor3 = WHITE, BackgroundTransparency = 0.97 }, parent)
 	local lines = {}
@@ -608,7 +608,7 @@ local function buildConsole(parent)
 		if #lines > 100 then table.remove(lines, 1):Destroy() end
 		for i, each in ipairs(lines) do each.Position = UDim2.fromOffset(8, 6 + (i - 1) * 18) end
 		list.CanvasSize = UDim2.fromOffset(0, #lines * 18 + 12)
-		list.CanvasPosition = Vector2.new(0, math.max(0, #lines * 18 - 298) * QUALITY)
+		list.CanvasPosition = Vector2.new(0, math.max(0, #lines * 18 - (SCROLLH - 78)) * QUALITY)
 	end
 	for _, entry in ipairs(history) do push(entry) end
 	table.insert(listeners, push)
@@ -869,7 +869,7 @@ local function makeGroupFactory(add, reflow, mark, sizes)
 		local card, item = add(34, not full)
 		item.card = true
 		item.label = title
-		local inner = full and sizes.full or sizes.half
+		local inner = (full and sizes.full or sizes.half) - 16
 		local cardW = inner + 16
 		card.BackgroundTransparency = 0.97
 		make("UICorner", { CornerRadius = UDim.new(0, 10) }, card)
@@ -924,7 +924,10 @@ local function makeGroupFactory(add, reflow, mark, sizes)
 			local b = flat(frame, o.Name, 0, 0, inner, 28)
 			addRipple(b)
 			b.Activated:Connect(function() run(o.Callback) end)
-			return { Show = function(v) entry.setVisible(v) end }
+			return {
+				SetText = function(v) b.Text = v end,
+				Show = function(v) entry.setVisible(v) end,
+			}
 		end
 		function Group:CreateKeybind()
 			local b = flat(row(28, "Toggle UI Key"), "", 0, 0, inner, 28)
@@ -1038,7 +1041,7 @@ local function makeGroupFactory(add, reflow, mark, sizes)
 					NumberSequenceKeypoint.new(1, math.clamp((range - offset) / 20, 0, 1)) })
 			end
 			local function size()
-				height = math.min(168, #options * 24)
+				height = math.min(168, #options * 24 + 4)
 				list.Size = UDim2.fromOffset(inner, height)
 				holder.Visible = true
 				entry.height = opened and 34 + height or 30
@@ -1078,7 +1081,8 @@ local function makeGroupFactory(add, reflow, mark, sizes)
 						end
 					end)
 				end
-				list.CanvasSize = UDim2.fromOffset(0, #options * 24)
+				list.CanvasPosition = Vector2.zero
+				list.CanvasSize = UDim2.fromOffset(0, #options * 24 + 4)
 				paint()
 				size()
 				shade()
@@ -1205,7 +1209,7 @@ local function makeTab(name)
 		}
 	end
 	function Tab:CreateKeybind() piece(buildKeybind, 58, 42) mark("Toggle key", keyButtons[#keyButtons]) end
-	function Tab:CreateConsole() piece(buildConsole, 58, 310) mark("Console", lastFrame()) end
+	function Tab:CreateConsole() piece(buildConsole, 58, SCROLLH - 58) mark("Console", lastFrame()) end
 	function Tab:CreateSubTab(sub)
 		addTab(sub, name)
 		return makeTab(sub)
@@ -1849,14 +1853,25 @@ local function pressDrag(input)
 	local center = Vector2.new(screen.X / 2 + dragOffset.X / viewWidth * screen.X,
 		screen.Y / 2 - dragOffset.Y / viewHeight * screen.Y)
 	local mouse = UIS:GetMouseLocation()
-	if math.abs(mouse.X - center.X) <= half.X and math.abs(mouse.Y - center.Y) <= half.Y then
+	local bandBottom = center.Y - half.Y + 48
+	if mouse.Y >= center.Y - half.Y and mouse.Y <= bandBottom and math.abs(mouse.X - center.X) <= half.X then
 		dragState = { moved = 0 }
 	end
 end
+local function startDrag()
+	if alpha <= 0 or dragState or dragging or UIS:GetFocusedTextBox() then return end
+	dragState = { moved = 0 }
+end
 UIS.InputBegan:Connect(pressDrag)
 background.InputBegan:Connect(pressDrag)
-titleRow.InputBegan:Connect(pressDrag)
-for _, letter in ipairs(letters) do letter.InputBegan:Connect(pressDrag) end
+titleRow.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then startDrag() end
+end)
+for _, letter in ipairs(letters) do
+	letter.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then startDrag() end
+	end)
+end
 
 local releaseConnection = UIS.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
