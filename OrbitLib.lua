@@ -1059,7 +1059,7 @@ local function makeGroupFactory(add, reflow, mark, sizes)
 			local function size()
 				height = math.min(168, #options * 24 + 4)
 				list.Size = UDim2.fromOffset(inner, height)
-				holder.Visible = true
+				holder.Visible = opened or holder.Size.Y.Offset > 2
 				entry.height = opened and 34 + height or 30
 				stack()
 				tween(holder, { Size = UDim2.fromOffset(inner, opened and height or 0) }, 0.25)
@@ -1124,7 +1124,7 @@ end
 local function makeTab(name)
 	local scroll = scrollPage(pages[name], SCROLLH, true)
 	local items = {}
-	local lastLeft, lastRight
+	local lastLeft, lastRight, fillerToken
 	local function reflow()
 		local left, right = 12, 12
 		for _, item in ipairs(items) do
@@ -1152,15 +1152,20 @@ local function makeTab(name)
 				lastRight = item
 			end
 		end
-		local short, diff = nil, left - right
-		if diff > 40 then
-			short, diff = lastRight, diff
-		elseif diff < -40 then
-			short, diff = lastLeft, -diff
+		if fillerToken then
+			task.cancel(fillerToken)
 		end
-		if short and short.frame.Parent then
-			tween(short.frame, { Size = UDim2.fromOffset(short.frame.Size.X.Offset, short.frame.Size.Y.Offset + diff) }, 0.25)
-		end
+		fillerToken = task.delay(0.4, function()
+			local short, diff = nil, left - right
+			if diff > 40 then
+				short, diff = lastRight, diff
+			elseif diff < -40 then
+				short, diff = lastLeft, -diff
+			end
+			if short and short.frame.Parent then
+				tween(short.frame, { Size = UDim2.fromOffset(short.frame.Size.X.Offset, short.frame.Size.Y.Offset + diff) }, 0.25)
+			end
+		end)
 		tween(scroll, { CanvasSize = UDim2.fromOffset(0, math.max(left, right) + 12) }, 0.25)
 	end
 	local function add(height, half)
@@ -1876,11 +1881,11 @@ local function pressDrag(input)
 	local viewWidth = viewHeight * screen.X / screen.Y
 	local width = math.min(viewWidth * 0.48, viewHeight * 0.62 * WIDTH / HEIGHT) * uiScale
 	local half = Vector2.new(width / viewWidth * screen.X, width * HEIGHT / WIDTH / viewHeight * screen.Y) / 2
-		+ Vector2.new(16, 16)
 	local center = Vector2.new(screen.X / 2 + dragOffset.X / viewWidth * screen.X,
 		screen.Y / 2 - dragOffset.Y / viewHeight * screen.Y)
 	local mouse = UIS:GetMouseLocation()
-	if math.abs(mouse.X - center.X) <= half.X and math.abs(mouse.Y - center.Y) <= half.Y then
+	local bandBottom = center.Y - half.Y + 46
+	if mouse.Y >= center.Y - half.Y - 6 and mouse.Y <= bandBottom and math.abs(mouse.X - center.X) <= half.X then
 		dragState = {
 			ax = mouse.X - center.X,
 			ay = mouse.Y - center.Y,
@@ -1967,30 +1972,31 @@ end
 local MAX_TILT = config.Tilt or 1.5
 local tilt, tiltSpeed = Vector2.zero, Vector2.zero
 
--- corner grip: drag to rescale the whole panel
-local grip = button(root, "", WIDTH - 30, HEIGHT - 30, 26, 26)
-grip.ZIndex = 15
-grip.BackgroundTransparency = 1
-for i, len in ipairs({ 16, 11, 6 }) do
-	local bar = box(grip, 13 - (i - 1) * 5, 13 + (i - 1) * 5, len, 2, GREY, 0.4, 1)
-	bar.AnchorPoint, bar.Rotation = Vector2.new(0.5, 0.5), -45
-end
-grip.InputBegan:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 then
-		local mouse = UIS:GetMouseLocation()
-		resizeState = { start = uiScale, mx = mouse.X, my = mouse.Y }
-	end
-end)
-grip.MouseEnter:Connect(function()
-	for _, bar in ipairs(grip:GetChildren()) do
-		if bar:IsA("Frame") then tween(bar, { BackgroundTransparency = 0 }) end
-	end
-end)
-grip.MouseLeave:Connect(function()
-	for _, bar in ipairs(grip:GetChildren()) do
-		if bar:IsA("Frame") then tween(bar, { BackgroundTransparency = 0.4 }) end
-	end
-end)
+	-- corner grip: an L along the border (bottom line, curve, right line)
+	local gripLineH = box(root, WIDTH - 98, HEIGHT - 13, 74, 2, GREY, 0.4, 1)
+	local gripCurve = make("Frame", { Position = UDim2.fromOffset(WIDTH - 26, HEIGHT - 26), Size = UDim2.fromOffset(20, 20), BackgroundTransparency = 1 }, root)
+	make("UICorner", { CornerRadius = UDim.new(1, 0) }, gripCurve)
+	make("UIStroke", { Color = GREY, Transparency = 0.4, Thickness = 2 }, gripCurve)
+	local gripLineV = box(root, WIDTH - 13, HEIGHT - 98, 2, 74, GREY, 0.4, 1)
+	local grip = button(root, "", WIDTH - 34, HEIGHT - 34, 30, 30)
+	grip.ZIndex = 15
+	grip.BackgroundTransparency = 1
+	grip.MouseEnter:Connect(function()
+		tween(gripLineH, { BackgroundTransparency = 0 })
+		tween(gripLineV, { BackgroundTransparency = 0 })
+		tween(gripCurve.UIStroke, { Transparency = 0 })
+	end)
+	grip.MouseLeave:Connect(function()
+		tween(gripLineH, { BackgroundTransparency = 0.4 })
+		tween(gripLineV, { BackgroundTransparency = 0.4 })
+		tween(gripCurve.UIStroke, { Transparency = 0.4 })
+	end)
+	grip.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			local mouse = UIS:GetMouseLocation()
+			resizeState = { start = uiScale, mx = mouse.X, my = mouse.Y }
+		end
+	end)
 
 RunService:BindToRenderStep("GridPanel_" .. ID, Enum.RenderPriority.Camera.Value + 1, function(dt)
 	if not ready then
@@ -2035,8 +2041,7 @@ RunService:BindToRenderStep("GridPanel_" .. ID, Enum.RenderPriority.Camera.Value
 	if resizeState then
 		uiScale = math.clamp(resizeState.start + (mouse.X - resizeState.mx) / 300 + (mouse.Y - resizeState.my) / 300,
 			0.6, 1.6)
-	end
-	if dragState then
+	elseif dragState then
 		if UIS:GetFocusedTextBox() or dragging then
 			dragState = nil
 		else
